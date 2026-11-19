@@ -1316,3 +1316,18 @@ server before it ships: the local stack takes a template file
 (`[auth.email.template.magic_link]` in `supabase/config.toml`), sends to the
 local mail catcher on 54324, and the link can be opened with curl, a browser
 that never asked. `lib/auth-email.ts`, `app/auth/callback/route.ts`.
+
+The day after, the log said that fix was not enough, and it took reading it per
+member to see why. A one-time link that signs in on a plain GET is spent by
+whatever fetches it first: one member's Outlook mail fetched each link a second
+before their browser did, three times running, and they were told "expired"
+every time. And the login page showed its form to a member who was signed in
+all along, so they kept asking. Now the link opens `/auth/confirm`, a page with
+one button; only the button's POST verifies. The login page tells a signed-in
+member they are in. A used link pressed by someone who is signed in lets them
+through. Rules: never spend a one-time token on a GET; "verified" in the auth
+log is not "the member got in", so check what they did next
+(`member_page_views`, a second request seconds later); and a new cookie jar on
+every visit (`visits.anon_id`) means private tabs or a fetcher, not a person
+ignoring instructions. `app/(store)/auth/confirm/page.tsx`,
+`app/(store)/login/page.tsx`.

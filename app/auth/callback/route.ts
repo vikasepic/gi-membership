@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { signInDestination } from "@/lib/auth-next";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,17 @@ export const dynamic = "force-dynamic";
 //   ?code=…                  PKCE. What supabase-js sends by default. Requires
 //                            the code verifier cookie from the SAME browser
 //                            that asked for the link.
-//   ?token_hash=…&type=…     Verified here on the server, so it works in
-//                            whichever browser opens it. What the sign-in
-//                            email has sent since 18 Nov 2026
-//                            (lib/auth-email.ts), and what the post-purchase
-//                            email always sent.
+//   ?token_hash=…&type=…     What the sign-in email has sent since 18 Nov 2026
+//                            (lib/auth-email.ts). Verified on the server, so
+//                            it works in whichever browser opens it. But NOT
+//                            on this GET: opening it goes to /auth/confirm, a
+//                            page with one button, and pressing the button
+//                            posts back here (POST below), which verifies.
+//
+// A one-time link that signs in on a plain GET is spent by whatever fetches it
+// first. Mail scanners fetch links (one member's Outlook mail did, a second
+// before their browser, three times running on 18 Nov 2026), and so do
+// previews and second tabs. None of them press a button.
 //
 // ?code= stays for links already in inboxes and for anything GoTrue still
 // sends that way.
@@ -29,19 +36,7 @@ export async function GET(request: Request) {
 
   // Only ever redirect somewhere on our own site — `next` arrives from a URL,
   // and an open redirect here would hand a live session to another origin.
-  const own = (path: string | null) => (path && path.startsWith("/") && !path.startsWith("//") ? path : null);
-  // The sign-in email's link (lib/auth-email.ts) cannot carry `next` itself, so
-  // it carries the address the login page gave GoTrue, which has `next` on it.
-  // Only that `next` is read, and only as a path of ours. The address itself is
-  // never gone to.
-  const cameFrom = (() => {
-    try {
-      return new URL(url.searchParams.get("redirect_to") ?? "").searchParams.get("next");
-    } catch {
-      return null;
-    }
-  })();
-  const ownPage = own(url.searchParams.get("next")) ?? own(cameFrom);
+  const ownPage = signInDestination((k) => url.searchParams.get(k));
   const next = ownPage ?? "/library";
   // A failed link sends them back to log in, still carrying where they were
   // going, so the next link they ask for from there lands on it too.
@@ -64,14 +59,49 @@ export async function GET(request: Request) {
   }
 
   if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({
-      type: type as "magiclink" | "email" | "recovery" | "invite" | "signup" | "email_change",
-      token_hash: tokenHash,
-    });
-    return go(error ? `/login?error=${encodeURIComponent(reason(error.message))}${back}` : next);
+    // Nothing is verified here. See the note at the top.
+    const q = new URLSearchParams({ token_hash: tokenHash, type });
+    if (ownPage) q.set("next", ownPage);
+    return go(`/auth/confirm?${q}`);
   }
 
   return go(`/login?error=missing_link${back}`);
+}
+
+/**
+ * The button on /auth/confirm. An ordinary form post, so it works with no
+ * JavaScript, and 303 so the browser follows with a GET.
+ *
+ * No CSRF token: the only thing this does is sign in whoever holds the
+ * one-time token in the form, which is what the token is.
+ */
+export async function POST(request: Request) {
+  const form = await request.formData();
+  const field = (k: string) => {
+    const v = form.get(k);
+    return typeof v === "string" ? v : null;
+  };
+  const ownPage = signInDestination(field);
+  const next = ownPage ?? "/library";
+  const back = ownPage ? `&next=${encodeURIComponent(ownPage)}` : "";
+  const tokenHash = field("token_hash");
+  const type = field("type");
+  if (!tokenHash || !type) return go(`/login?error=missing_link${back}`, 303);
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({
+    type: type as "magiclink" | "email" | "recovery" | "invite" | "signup" | "email_change",
+    token_hash: tokenHash,
+  });
+  if (!error) return go(next, 303);
+
+  // The link is spent, but this browser may be the one that spent it: a second
+  // press, a second tab. They are in, so they go on. Telling them it expired
+  // only sends them round again.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return go(user ? next : `/login?error=${encodeURIComponent(reason(error.message))}${back}`, 303);
 }
 
 // Redirect to a path, never an absolute URL.
@@ -83,8 +113,8 @@ export async function GET(request: Request) {
 // actually requested, which is right in every environment and, unlike
 // reconstructing the origin from X-Forwarded-* headers, trusts nothing a client
 // can spoof.
-function go(path: string): NextResponse {
-  return new NextResponse(null, { status: 307, headers: { Location: path } });
+function go(path: string, status: 303 | 307 = 307): NextResponse {
+  return new NextResponse(null, { status, headers: { Location: path } });
 }
 
 // GoTrue's messages are accurate but unhelpful to a reader ("both auth code and

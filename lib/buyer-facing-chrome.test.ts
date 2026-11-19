@@ -131,7 +131,9 @@ describe("pressing Account when signed out", () => {
   it("brings them back to the account, not the library", () => {
     // They pressed Account. The login validates `next` starts with a slash, so
     // it cannot be pointed off-site.
-    const login = readFileSync("app/(store)/login/page.tsx", "utf8");
+    // The form moved to login-form.tsx on 18 Nov 2026; page.tsx now decides
+    // whether to show it.
+    const login = readFileSync("app/(store)/login/login-form.tsx", "utf8");
     expect(login).toContain('next?.startsWith("/")');
   });
 
