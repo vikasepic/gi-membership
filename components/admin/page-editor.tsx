@@ -43,6 +43,11 @@ import type { OwnerType } from "@/lib/pages";
 
 type Draft = Record<string, unknown>;
 
+// Where the list and the section bar pin: straight under the toolbar, whose
+// measured height (its 8px of air included) is --editor-bar. 4.25rem is that
+// height on one row, for the first paint before it has been measured.
+const UNDER_BAR = "top-[var(--editor-bar,4.25rem)]";
+
 // Preview widths come from lib/blocks: the same three the builder edits at and
 // the same three the emitted CSS breaks at. A preview on its own list of widths
 // is a preview that can disagree with the page.
@@ -363,6 +368,40 @@ export function PageEditor({
 
   const [menu, setMenu] = useState<MenuState>(null);
 
+  // What stays on screen while a long section scrolls: the toolbar, and under
+  // it the section list and the section's own bar. The toolbar wraps on a
+  // narrow screen, so its height is not a number anyone can write down; the
+  // parts that pin under it read the real one from --editor-bar.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    const bar = barRef.current;
+    if (!root || !bar) return;
+    const measure = () => root.style.setProperty("--editor-bar", `${bar.offsetHeight}px`);
+    measure();
+    // Measured once is still right until the bar wraps; a browser (or a test
+    // environment) with no observer just does not hear about that.
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
+
+  // The list is on screen wherever you are now, so it gets pressed from the
+  // middle of a long section. Left alone, the next section opens at that same
+  // scroll position: halfway down it, or past its end. If the panel's top has
+  // gone under the toolbar, bring it back.
+  const select = (key: string) => {
+    setOpenKey(key);
+    const panel = panelRef.current;
+    const bar = barRef.current;
+    if (panel && bar && panel.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) {
+      panel.scrollIntoView({ block: "start" });
+    }
+  };
+
   /** The same three things, whether you right-clicked the rail or the bar. */
   const sectionMenu = (e: React.MouseEvent, row: SectionRow) =>
     setMenu(
@@ -391,7 +430,7 @@ export function PageEditor({
     );
 
   const editor = (
-    <div className="flex flex-col gap-4">
+    <div ref={rootRef} className="flex flex-col gap-4">
       {previewCss && <style dangerouslySetInnerHTML={{ __html: previewCss }} />}
       {notBuyable && (
         <div className="flex flex-col gap-1 rounded-2xl border border-primary/45 bg-primary/5 px-5 py-4">
@@ -405,7 +444,14 @@ export function PageEditor({
         </div>
       )}
       <ContextMenu state={menu} onClose={() => setMenu(null)} />
-      <div className="sticky top-2 z-30 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface/95 px-3 py-2 backdrop-blur">
+      {/* Pinned, with 8px of the page's own background above and below it
+          (.editor-bar, globals.css). The bar used to float 8px down with
+          nothing behind that gap, so a preview scrolling past showed through
+          it; with the list and the section bar pinned underneath as well, it
+          would have shown through the gap between them too. The negative
+          margin gives those 16px back to the layout. */}
+      <div ref={barRef} data-editor-bar className="editor-bar sticky top-0 z-30 -my-2 py-2">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface/95 px-3 py-2 backdrop-blur max-sm:gap-2">
         <span className="text-xs text-muted" aria-live="polite">
           {saveError
             ? saveError
@@ -444,7 +490,7 @@ export function PageEditor({
           onClick={() => void openPreview()}
           aria-label="Preview the page with drafts"
           title="Preview the page with drafts"
-          className="rounded-lg border border-border px-2.5 py-1.5 text-sm transition-colors hover:border-fg"
+          className="rounded-lg border border-border px-2.5 py-1.5 text-sm transition-colors hover:border-fg max-sm:px-2"
         >
           👁
         </button>
@@ -458,7 +504,7 @@ export function PageEditor({
               ? `Save ${dirtyKeys.length} change${dirtyKeys.length > 1 ? "s" : ""} as a draft`
               : "Save draft"
           }
-          className="rounded-lg border border-border px-2.5 py-1.5 text-sm transition-colors hover:border-fg disabled:opacity-50"
+          className="rounded-lg border border-border px-2.5 py-1.5 text-sm transition-colors hover:border-fg disabled:opacity-50 max-sm:px-2"
         >
           {saving ? "…" : "💾"}
         </button>
@@ -466,28 +512,38 @@ export function PageEditor({
           type="button"
           onClick={() => void publish()}
           disabled={publishing || saving || unpublished === 0}
-          className="rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover disabled:opacity-50 max-sm:px-3"
         >
-          {publishing ? "Publishing…" : "Publish page"}
+          {/* "Publish" on a phone, where the full label pushed this button
+              onto a third row of a bar that never leaves the screen. */}
+          {publishing ? "Publishing…" : <>Publish<span className="max-sm:hidden"> page</span></>}
         </button>
+      </div>
       </div>
 
       {/* The spine: every section at once on the left, the selected one filling
           the rest. The accordion showed one band and hid eleven, so where you
           were in the page was something you had to remember. */}
-      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border bg-surface lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+      {/* overflow-clip, not hidden: `hidden` makes this card the box its
+          children pin against, and the card does not scroll, so nothing in it
+          would ever stick. Side by side from tablet width, which is where
+          there is room for both and where the list can pin. */}
+      <div className="grid grid-cols-1 overflow-clip rounded-2xl border border-border bg-surface md:grid-cols-[13.5rem_minmax(0,1fr)]">
         <SectionRail
           rows={rows}
           openKey={openKey}
           onContext={sectionMenu}
           dirty={dirty}
           savedAt={savedAt}
-          onSelect={setOpenKey}
+          onSelect={select}
           onToggle={(key, enabled) => patch(key, { enabled })}
         />
 
         {openRow && openDef ? (
           <SectionPanel
+            panelRef={panelRef}
+            sections={rows}
+            onSelect={select}
             row={openRow}
             money={moneyWithPrices}
             owner={ownerType}
@@ -558,7 +614,14 @@ function SectionRail({
   onContext: (e: React.MouseEvent, row: SectionRow) => void;
 }) {
   return (
-    <nav className="flex flex-col border-b border-border lg:border-b-0 lg:border-r" aria-label="Sections">
+    // Beside the section from tablet width, and pinned under the toolbar there.
+    // Its own height, not the card's (self-start), or there is nothing to pin;
+    // the line between the two columns is the panel's border for that reason.
+    // On a window too short for twelve rows it scrolls inside itself.
+    <nav
+      className={`flex flex-col border-b border-border md:self-start md:border-b-0 tall:md:sticky ${UNDER_BAR} tall:md:max-h-[calc(100dvh-var(--editor-bar,4.25rem)-0.5rem)] tall:md:overflow-y-auto`}
+      aria-label="Sections"
+    >
       {rows.map((row, i) => {
         const def = sectionDef(row.sectionKey);
         if (!def) return null;
@@ -642,6 +705,9 @@ function SectionRail({
 }
 
 function SectionPanel({
+  panelRef,
+  sections,
+  onSelect,
   row,
   money,
   onChange,
@@ -657,6 +723,11 @@ function SectionPanel({
   lastSavedAt,
   ownerOfferId,
 }: {
+  /** The whole panel, so choosing a section can bring its top back into view. */
+  panelRef: React.Ref<HTMLDivElement>;
+  /** Every section, for the picker the bar carries on a phone. */
+  sections: SectionRow[];
+  onSelect: (key: string) => void;
   row: SectionRow;
   money: PageMoney;
   onChange: (next: Partial<SectionRow>) => void;
@@ -687,22 +758,46 @@ function SectionPanel({
   return (
     // Not a form any more: one save at the top collects every dirty section, so
     // there is nothing here to submit.
-    <div className="flex min-w-0 flex-col">
+    <div
+      ref={panelRef}
+      data-editor-panel
+      className="flex min-w-0 scroll-mt-[var(--editor-bar,4.25rem)] flex-col md:border-l md:border-border"
+    >
       {/* One bar: what this section is for, and the way in. The old panel spent
           a 420px column on a purpose sentence, a block count, a hint about
-          dragging, a note that changes are kept as you type, and one button. */}
+          dragging, a note that changes are kept as you type, and one button.
+          Pinned under the toolbar, so Edit blocks is still there at the bottom
+          of a long section. */}
       <div
         onContextMenu={(e) => onContext(e, row)}
-        className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface-2 px-4 py-2.5"
+        className={`z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface-2 px-4 py-2.5 tall:sticky ${UNDER_BAR}`}
       >
-        <b className="text-sm">{def.title}</b>
+        {/* On a phone the twelve-row list sits above the section and cannot
+            pin: it would be most of the screen. The section's name is the
+            picker there instead, so the list is one tap away from anywhere. */}
+        <select
+          aria-label="Section"
+          value={row.sectionKey}
+          onChange={(e) => onSelect(e.target.value)}
+          // The one part of the bar that gives: it takes what Copy and Edit
+          // blocks leave, so the bar stays one row on the narrowest phone.
+          className="min-w-[6rem] flex-1 rounded-md border border-border bg-surface px-2 py-1 text-sm font-medium md:hidden"
+        >
+          {sections.map((s, i) => (
+            <option key={s.sectionKey} value={s.sectionKey}>
+              {i + 1}. {sectionDef(s.sectionKey)?.title ?? s.sectionKey}
+              {s.enabled ? "" : " (hidden)"}
+            </option>
+          ))}
+        </select>
+        <b className="text-sm max-md:hidden">{def.title}</b>
         {/* Which step of the framework this band is. It is real information and
             it does not belong on twelve rows — "1 + 2, 3 … 9, 9, +, 10, +"
             reads as a bug in a numbered list. Here it is context. */}
-        <span className="font-mono text-[0.6rem] text-muted" title="Step in the sales-page framework">
+        <span className="font-mono text-[0.6rem] text-muted max-md:hidden" title="Step in the sales-page framework">
           step {def.n}
         </span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted" title={def.purpose}>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted max-md:hidden" title={def.purpose}>
           {def.purpose}
         </span>
         {/* Everything that acts on this section, together on the right. */}
@@ -867,7 +962,7 @@ function BlockCanvasField({
       {/* The button alone. Its heading, block count and hint all repeated what
           the section bar beside it already says. */}
       <span className="flex items-center gap-2.5">
-        <span className="text-xs text-muted">
+        <span className="text-xs text-muted max-sm:hidden">
           {blocks.length === 0
             ? "No blocks yet"
             : `${blocks.length} block${blocks.length === 1 ? "" : "s"}`}

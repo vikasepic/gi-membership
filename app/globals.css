@@ -342,6 +342,33 @@ h1, h2, h3, h4 {
    breaks out of the admin's centred column has to know how much of the window
    the navigation is holding — `100vw` measures the window, which stopped being
    the content area the moment the sidebar arrived. */
+/* A window tall enough to give some of itself to pinned bars. Below this (a
+   phone on its side, or the smallest phones upright, where the bars wrap and
+   would be nearly half the screen) the page editor pins its toolbar and
+   nothing else. A short laptop window still qualifies: its bars are one row. */
+@custom-variant tall {
+  /* The block form: the one-line form splits on the comma and emits a broken selector. */
+  @media (min-height: 40rem), (min-height: 35rem) and (min-width: 40rem) {
+    @slot;
+  }
+}
+
+/* The page editor's pinned toolbar strip: the page's own background, so what
+   scrolls underneath cannot show in the air around the bar. The washes are the
+   body's, repeated here; with a fixed attachment both are placed against the
+   window, so this is the same pixels as the page behind it. A touch browser
+   does not keep a fixed background fixed, so there it is the flat base. */
+.editor-bar { background: var(--bg); }
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .editor-bar {
+    background:
+      radial-gradient(115% 85% at 100% -10%, color-mix(in srgb, var(--plum) 7%, transparent), transparent 55%),
+      radial-gradient(100% 75% at -10% 0%, color-mix(in srgb, var(--navy) 8%, transparent), transparent 50%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+}
+
 .admin-shell {
   --admin-nav: 0px;
 }

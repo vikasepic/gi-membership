@@ -71,7 +71,9 @@ export function DeviceSwitch({
             }`}
           >
             <Glyph device={d} />
-            <span className={on ? "" : "sr-only sm:not-sr-only"}>{LABEL[d]}</span>
+            {/* Icons alone on a phone, the chosen one included: with its
+                label the page editor's toolbar needed a third row. */}
+            <span className="sr-only sm:not-sr-only">{LABEL[d]}</span>
           </button>
         );
       })}

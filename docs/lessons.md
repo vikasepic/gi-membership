@@ -1331,3 +1331,23 @@ log is not "the member got in", so check what they did next
 every visit (`visits.anon_id`) means private tabs or a fetcher, not a person
 ignoring instructions. `app/(store)/auth/confirm/page.tsx`,
 `app/(store)/login/page.tsx`.
+
+## Marked sticky, never sticks (1 Dec 2026)
+
+The page editor's toolbar pinned and the section list beside it did not, though
+making the list sticky looked like one class. The card around the list had
+`overflow-hidden` for its rounded corners. That makes the card the box its
+children pin against, and the card does not scroll, so anything inside it can
+be `position: sticky` for ever and never move. `overflow-clip` rounds the
+corners without becoming that box. Three more things the same change needed:
+a pinned bar with air around it shows whatever scrolls past in that air, so the
+air has to be painted (`.editor-bar` repeats the page's fixed background, which
+is the same pixels as the page behind it); what pins under a bar that wraps
+cannot use a written-down offset, so the bar's height is measured into
+`--editor-bar`; and a list that is on screen everywhere gets pressed from the
+middle of a long section, so choosing one has to bring its top back. Rules:
+before making anything sticky, look up the tree for `overflow` other than
+`visible` or `clip`; check pinning in a browser at the widths and heights that
+matter, because jsdom lays nothing out; and Tailwind's one-line
+`@custom-variant` splits on a comma, so a media list needs the block form with
+`@slot`. `components/admin/page-editor.tsx`, `app/globals.css`.
