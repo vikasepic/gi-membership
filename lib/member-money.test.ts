@@ -151,6 +151,24 @@ describe("members", () => {
     expect(m("jenny")).toMatchObject({ journey: "one-off buyer", holds: ["Digital Product Validator", "Foundation Weekend"] });
   });
 
+  it("a payment plan is someone paying, with a next payment: never cancelling, lapsed or cancelled this month", () => {
+    // The row as rowOf hands it over: a plan's end date is not on it (see
+    // lib/payment-plan-end.test.ts). Dael's subscription, sold as 3 payments.
+    const plan = { stripeSubscriptionId: "sub_dael", userId: "dael", status: "active", installments: 3, trialEnd: null, paidInvoices: 1, currentPeriodEnd: "2026-10-17T10:00:00Z", planEndsAt: "2026-12-17T10:00:00Z" };
+    const others = DATA.subscriptions.filter((x) => x.stripeSubscriptionId !== "sub_dael");
+    const running = deriveMembers({ ...DATA, subscriptions: [...others, sub(plan)] });
+    const dael = running.find((m) => m.id === "dael")!;
+    expect(dael).toMatchObject({ journey: "paying", cancelling: false });
+    expect(dael.nextEvent).toMatchObject({ what: "next payment", at: "2026-10-17T10:00:00Z" });
+
+    const done = deriveMembers({ ...DATA, subscriptions: [...others, sub({ ...plan, status: "canceled", paidInvoices: 3, endedAt: "2026-09-20T10:00:00Z" })] });
+    const after = done.find((m) => m.id === "dael")!;
+    expect(after.subs[0].state).toBe("paid off");
+    expect(after.journey).not.toBe("lapsed");
+    expect(after.cancelling).toBe(false);
+    expect(memberTiles(done, NOW).cancelledThisMonth).toBe(memberTiles(deriveMembers({ ...DATA, subscriptions: others }), NOW).cancelledThisMonth);
+  });
+
   it("counts what each person has paid us, renewals in, refunds and test mode out", () => {
     expect(by("dael")).toMatchObject({ payments: 1, totalPaidCents: 5800, lastPaidAt: "2026-09-17T10:00:00Z" });
     // The refunded $47 was paid before it went back, so it is on both sides:

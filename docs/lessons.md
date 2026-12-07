@@ -1351,3 +1351,32 @@ before making anything sticky, look up the tree for `overflow` other than
 matter, because jsdom lays nothing out; and Tailwind's one-line
 `@custom-variant` splits on a comma, so a media list needs the block form with
 `@slot`. `components/admin/page-editor.tsx`, `app/globals.css`.
+
+## A payment plan ending is not a cancellation (7 Dec 2026)
+
+The first plan sold ($900 a month for three months) read as "cancelling,
+cancels in 89 days" with a Cancelled event on the day it was bought, and the
+buyer's own account page said "Cancelled, access until 6 Mar". Nobody had
+cancelled. Stripe has no "after N payments": the schedule ends the
+subscription on a date, which arrives as a dated `cancel_at` with `canceled_at`
+stamped when it was set, and a dozen readers took those two fields as a
+person's decision. Fixed where every screen gets its row (`rowOf`), with
+`planRunsItsCourse` and `planPaidOff` for the few that read the table
+directly. The end itself was already right in the webhook (`markPlanPaidOff`:
+access stays, no CRM tag), but the nightly repair matched Stripe's "canceled"
+without asking, so a missed webhook would have revoked a paid-up buyer and
+tagged them Cancelled. Both now ask `endedPlanIsPaidOff`.
+
+The same page said "$1,800, 2 payments" for one charge. Stripe's "invoice
+paid" arrived two seconds before the checkout wrote the order line tying the
+subscription to its order, so `recordRenewal` found only the access row, took
+the sale for an app's, and booked its first invoice again as a renewal. It
+now also reads the `store_created` mark the checkout leaves on the
+subscription, which is on the invoice from the first instant. Rules: a state
+Stripe reports is not a reason, so before treating `cancel_at`, `canceled_at`
+or "canceled" as somebody leaving, ask what set it; anything that decides
+"have we recorded this already" from our own rows can run before those rows
+exist, so prefer what the payment itself carries; and when a new kind of sale
+ships, open its member page the day the first one sells.
+`lib/payment-plans.ts`, `lib/subscriptions.ts`, `lib/renewals.ts`,
+`lib/subscription-reconcile.ts`, `lib/payment-plan-end.test.ts`.

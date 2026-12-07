@@ -1,3 +1,4 @@
+import { planPaidOff } from "@/lib/payment-plans";
 import type { MoneyData, OrderRowLite } from "@/lib/money-data";
 import type { SubscriptionRow } from "@/lib/subscriptions";
 import type { Labels } from "@/lib/attribution";
@@ -19,7 +20,7 @@ export type SubView = {
   stripeSubscriptionId: string;
   name: string;
   offerId: string | null;
-  state: "on trial" | "paying" | "free access" | "cancelling" | "past due" | "trial cancelled" | "trial ended" | "cancelled";
+  state: "on trial" | "paying" | "free access" | "cancelling" | "past due" | "trial cancelled" | "trial ended" | "cancelled" | "paid off";
   amountCents: number;
   currency: string;
   interval: string | null;
@@ -40,7 +41,7 @@ export type SubView = {
   lastPaidAt: string | null;
 };
 
-export type NextEvent = { what: "trial ends" | "renews" | "cancels"; at: string; name: string; amountCents?: number | null; currency?: string };
+export type NextEvent = { what: "trial ends" | "renews" | "next payment" | "cancels"; at: string; name: string; amountCents?: number | null; currency?: string };
 
 export type MemberMoney = {
   id: string;
@@ -126,7 +127,13 @@ export function subView(s: SubscriptionRow, name: string): SubView {
   // subscription that stops next month "paying", and promises the owner a
   // renewal that will never be charged.
   const ending = live && (s.cancelAtPeriodEnd || !!s.cancelAt);
-  if (trialing && !ending) state = "on trial";
+  // A payment plan with every instalment in. Stripe keeps it open for the
+  // last period and then ends it; either way nothing more is owed and the
+  // buyer keeps what they bought (markPlanPaidOff), so it is neither paying
+  // nor cancelled. A plan still running reaches this function with no cancel
+  // dates at all (rowOf), and falls through to "paying" like any other.
+  if (planPaidOff(s)) state = "paid off";
+  else if (trialing && !ending) state = "on trial";
   else if (s.status === "past_due") state = "past due";
   else if (ending) state = trialing ? "trial cancelled" : "cancelling";
   // Active with nothing ever paid: Stripe only keeps a subscription active
@@ -233,7 +240,7 @@ export function deriveMembers(d: MoneyData): MemberMoney[] {
     for (const s of subs) {
       if (s.state === "on trial" && s.trialEnd) events.push({ what: "trial ends", at: s.trialEnd, name: s.name, amountCents: s.nextChargeCents, currency: s.currency });
       else if (s.state === "cancelling" && s.cancelsAt) events.push({ what: "cancels", at: s.cancelsAt, name: s.name });
-      else if ((s.state === "paying" || s.state === "past due") && s.nextChargeAt) events.push({ what: "renews", at: s.nextChargeAt, name: s.name, amountCents: s.nextChargeCents, currency: s.currency });
+      else if ((s.state === "paying" || s.state === "past due") && s.nextChargeAt) events.push({ what: s.installments ? "next payment" : "renews", at: s.nextChargeAt, name: s.name, amountCents: s.nextChargeCents, currency: s.currency });
     }
     events.sort((a, b) => ms(a.at) - ms(b.at));
     const first = orders[0];

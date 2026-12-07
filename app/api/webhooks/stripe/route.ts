@@ -13,7 +13,7 @@ import {
   revokeOwnershipForPaymentIntent,
   revokeOwnershipForOrder,
 } from "@/lib/subscription-sync";
-import { planOutcome } from "@/lib/payment-plans";
+import { endedPlanIsPaidOff } from "@/lib/payment-plans-stripe";
 import { pushSubscriptionToApps } from "@/lib/app-sync";
 import { linkRefundsToInvoice } from "@/lib/credit-notes";
 import { syncSubscriptionQuietly } from "@/lib/subscriptions";
@@ -89,16 +89,12 @@ export async function POST(req: Request) {
       const sub = event.data.object as Stripe.Subscription;
       await syncSubscriptionQuietly(sub.id);
       // A plan that ended is either paid off or given up on, and the event
-      // looks the same either way. The invoices know which: only a paid one
-      // with money on it is an instalment, so a trial's $0 opener is not.
-      const installments = Number(sub.metadata?.installments ?? 0);
-      if (event.type === "customer.subscription.deleted" && installments >= 2) {
-        const invoices = await stripe().invoices.list({ subscription: sub.id, status: "paid", limit: 100 });
-        const paid = invoices.data.filter((i) => (i.amount_paid ?? 0) > 0).length;
-        if (planOutcome(installments, paid) === "paid_off") {
-          await markPlanPaidOff(sub.id);
-          break;
-        }
+      // looks the same either way (endedPlanIsPaidOff counts the invoices).
+      // Paid off keeps its access and never reaches the cancellation below,
+      // which is where the CRM's Cancelled tag is applied.
+      if (event.type === "customer.subscription.deleted" && (await endedPlanIsPaidOff(sub))) {
+        await markPlanPaidOff(sub.id);
+        break;
       }
       const status = event.type === "customer.subscription.deleted" ? "canceled" : sub.status;
       await syncSubscriptionOwnership(sub.id, status);

@@ -1,7 +1,8 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe";
-import { mapSubscriptionStatus, type OwnershipStatus } from "@/lib/subscription-sync";
+import { mapSubscriptionStatus, markPlanPaidOff, type OwnershipStatus } from "@/lib/subscription-sync";
+import { endedPlanIsPaidOff } from "@/lib/payment-plans-stripe";
 import { pushOwnershipStateToApps } from "@/lib/app-sync";
 import { tagLifecycle } from "@/lib/ac-tags";
 
@@ -35,7 +36,24 @@ export type SubscriptionDrift = {
   theirs: OwnershipStatus | "missing";
   /** True when they are paying and we have taken their access away. */
   losingAccess: boolean;
+  /**
+   * Stripe ended it because it was a payment plan and every instalment is in.
+   * Not a cancellation: the buyer keeps what they bought.
+   */
+  paidOff?: boolean;
 };
+
+/**
+ * What the repair does about one disagreement.
+ *
+ * "Match Stripe" is right except for a finished payment plan, which Stripe
+ * reports as canceled. Matching that took a paid-up buyer's access and tagged
+ * them Cancelled; it is marked paid off instead, the way the webhook does.
+ */
+export function repairFor(d: SubscriptionDrift): "leave" | "paid-off" | "match-stripe" {
+  if (d.theirs === "missing") return "leave";
+  return d.paidOff ? "paid-off" : "match-stripe";
+}
 
 /** A subscription Stripe did not answer about, even when asked a second time. */
 export type UncheckedSubscription = { subscriptionId: string; error: string };
@@ -58,14 +76,14 @@ const STRIPE_BATCH = 20;
  * Stripe rate-limited turned live, paying subscriptions into a page of
  * "Stripe missing" (23 Oct 2026). A refusal says nothing about the subscription.
  */
-async function stripeStatusOf(id: string): Promise<OwnershipStatus | "missing" | Error> {
+async function stripeStatusOf(id: string): Promise<OwnershipStatus | "missing" | "paid_off" | Error> {
   try {
     const sub = await stripe().subscriptions.retrieve(id);
     // A status nothing here reads is no more actionable than silence, so it is
     // listed with the unanswered rather than repaired into a guess.
-    return (
-      mapSubscriptionStatus(sub.status) ?? new Error(`unread Stripe status "${sub.status}"`)
-    );
+    const status = mapSubscriptionStatus(sub.status);
+    if (status === "canceled" && (await endedPlanIsPaidOff(sub))) return "paid_off";
+    return status ?? new Error(`unread Stripe status "${sub.status}"`);
   } catch (e) {
     if ((e as { code?: string }).code === "resource_missing") return "missing";
     return e instanceof Error ? e : new Error(String(e));
@@ -106,7 +124,7 @@ export async function findSubscriptionDrift(): Promise<{
   // Asked of Stripe STRIPE_BATCH at a time, not one by one. One by one was
   // 123 calls at ~0.4 s each on 28 Sep 2026: the Errors page, which runs this
   // before it can render, took close to a minute and looked broken.
-  const answers = new Map<string, OwnershipStatus | "missing" | Error>();
+  const answers = new Map<string, OwnershipStatus | "missing" | "paid_off" | Error>();
   const ids = [...new Set(rows.map((r) => r.stripe_subscription_id as string))];
   for (let i = 0; i < ids.length; i += STRIPE_BATCH) {
     const batch = ids.slice(i, i + STRIPE_BATCH);
@@ -118,7 +136,7 @@ export async function findSubscriptionDrift(): Promise<{
     if (answers.get(id) instanceof Error) answers.set(id, await stripeStatusOf(id));
   }
 
-  const statusOf = new Map<string, OwnershipStatus | "missing">();
+  const statusOf = new Map<string, OwnershipStatus | "missing" | "paid_off">();
   const unchecked: UncheckedSubscription[] = [];
   for (const [id, answer] of answers) {
     if (answer instanceof Error) unchecked.push({ subscriptionId: id, error: answer.message });
@@ -132,9 +150,13 @@ export async function findSubscriptionDrift(): Promise<{
   for (const row of rows) {
     const subscriptionId = row.stripe_subscription_id as string;
     const ours = row.status as OwnershipStatus;
-    const theirs = statusOf.get(subscriptionId);
+    const answer = statusOf.get(subscriptionId);
+    // A finished plan is "canceled" to Stripe and is carried as that, with the
+    // flag the repair reads; our row still holding the subscription is the drift.
+    const paidOff = answer === "paid_off";
+    const theirs = paidOff ? "canceled" : answer;
     // No answer is neither agreement nor drift. It is listed apart.
-    if (theirs === undefined || theirs === ours) continue;
+    if (theirs === undefined || (theirs === ours && !paidOff)) continue;
     out.push({
       ownershipId: row.id as string,
       userId: row.user_id as string,
@@ -151,6 +173,7 @@ export async function findSubscriptionDrift(): Promise<{
       ours,
       theirs,
       losingAccess: theirs !== "missing" && theirs !== "canceled" && ours === "canceled",
+      ...(paidOff ? { paidOff: true } : {}),
     });
   }
   // Worst first: someone being billed with no access is the reason this exists.
@@ -172,6 +195,12 @@ export async function repairSubscriptionDrift(): Promise<{
   const db = createServiceClient();
 
   for (const d of fixable) {
+    if (repairFor(d) === "paid-off") {
+      // Keeps the access, drops the subscription id, tells the apps. No
+      // status change and no CRM tag: nobody cancelled.
+      await markPlanPaidOff(d.subscriptionId);
+      continue;
+    }
     await db.from("ownership").update({ status: d.theirs }).eq("id", d.ownershipId);
     // The app is told either way round: it has to give access back as readily
     // as it takes it, and it was the app's copy that went wrong for the

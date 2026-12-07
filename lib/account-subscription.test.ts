@@ -62,8 +62,8 @@ describe("the status line under a subscription purchase", () => {
     ).toBe("first payment 5 Oct for $58");
   });
 
-  it("an instalment plan says next payment, not renews", () => {
-    expect(line(sub({ installments: 3 })).detail).toBe("next payment 5 Oct");
+  it("an instalment plan says how far along it is and when the next payment is, not renews", () => {
+    expect(line(sub({ installments: 3 }))).toEqual({ state: "Payment plan", detail: "1 of 3 paid, next payment 5 Oct", tone: "ok" });
   });
 
   it("cancelled but still running says until when they keep access", () => {

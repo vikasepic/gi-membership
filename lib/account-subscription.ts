@@ -34,11 +34,15 @@ export function memberSubscriptionLine(s: SubscriptionRow, now = new Date()): Me
     case "on trial":
       return { state: "Free trial", detail: v.nextChargeAt ? `first payment ${on(v.nextChargeAt)}${amount}` : null, tone: "ok" };
     case "paying":
-      return {
-        state: "Active",
-        detail: v.nextChargeAt ? `${s.installments ? "next payment" : "renews"} ${on(v.nextChargeAt)}${amount}` : null,
-        tone: "ok",
-      };
+      // A payment plan says how far along it is. It used to read "Cancelled,
+      // access until" here, from the end date Stripe gives every plan.
+      if (s.installments) {
+        const paid = `${s.paidInvoices} of ${s.installments} paid`;
+        return { state: "Payment plan", detail: v.nextChargeAt ? `${paid}, next payment ${on(v.nextChargeAt)}${amount}` : paid, tone: "ok" };
+      }
+      return { state: "Active", detail: v.nextChargeAt ? `renews ${on(v.nextChargeAt)}${amount}` : null, tone: "ok" };
+    case "paid off":
+      return { state: "Paid in full", detail: `${s.installments} payments, yours to keep`, tone: "ok" };
     case "free access":
       return { state: "Active", detail: "free, nothing to pay", tone: "ok" };
     case "past due":

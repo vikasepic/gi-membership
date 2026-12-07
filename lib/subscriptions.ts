@@ -5,6 +5,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe";
 import { getStoreId } from "@/lib/store";
 import { allRows } from "@/lib/traffic";
+import { planPaidOff, planRunsItsCourse } from "@/lib/payment-plans";
 
 /**
  * Subscriptions as billing facts, copied from Stripe. Migration 0086.
@@ -34,9 +35,13 @@ export type SubscriptionRow = {
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /** When somebody's cancellation takes effect. Null for a plan running its course: see `rowOf`. */
   cancelAt: string | null;
+  /** When somebody cancelled. Null for a plan running its course or paid off: see `rowOf`. */
   canceledAt: string | null;
   endedAt: string | null;
+  /** A payment plan's own end: after the last instalment's period. Null for anything else. */
+  planEndsAt?: string | null;
   paidInvoices: number;
   paidTotalCents: number;
   firstPaidAt: string | null;
@@ -239,7 +244,8 @@ export async function syncSubscription(stripeSubscriptionId: string): Promise<Su
   ]);
   const link = await linkFor(stripeSubscriptionId);
   if (!belongsToStore(sub, link)) return null;
-  const row = subscriptionRowFrom(sub, invoices.data, link, new Date(), await nextCharge(sub));
+  const paidCount = invoices.data.filter((i) => (i.amount_paid ?? 0) > 0).length;
+  const row = subscriptionRowFrom(sub, invoices.data, link, new Date(), await nextCharge(sub, paidCount));
   const db = createServiceClient();
   const { error } = await db.from("subscriptions").upsert(row, { onConflict: "stripe_subscription_id" });
   if (error) throw new Error(`syncSubscription: ${error.message}`);
@@ -252,9 +258,8 @@ export async function syncSubscription(stripeSubscriptionId: string): Promise<Su
  * will renew; one that is ending has no next charge. A preview that fails
  * leaves the figure unknown rather than failing the sync around it.
  */
-async function nextCharge(sub: Stripe.Subscription): Promise<{ amountDue: number; discounted: boolean } | undefined> {
-  const renews = ["active", "trialing", "past_due"].includes(sub.status) && !sub.cancel_at_period_end && !sub.cancel_at;
-  if (!renews) return undefined;
+async function nextCharge(sub: Stripe.Subscription, paidCount: number): Promise<{ amountDue: number; discounted: boolean } | undefined> {
+  if (!chargesAgain(sub, paidCount)) return undefined;
   try {
     const preview = await stripe().invoices.createPreview({ subscription: sub.id });
     return { amountDue: preview.amount_due, discounted: (preview.total_discount_amounts ?? []).some((d) => d.amount > 0) };
@@ -262,6 +267,22 @@ async function nextCharge(sub: Stripe.Subscription): Promise<{ amountDue: number
     console.error(`[subscriptions] preview of ${sub.id} failed:`, e instanceof Error ? e.message : e);
     return undefined;
   }
+}
+
+/**
+ * Whether Stripe will take another payment on this subscription.
+ *
+ * A payment plan carries an end date from the day it is sold (the schedule's),
+ * so "has an end date" cannot mean "will not charge again" for one: it charges
+ * until its instalments are in. `paidCount` is its paid invoices with money on
+ * them, the same count `planOutcome` uses.
+ */
+export function chargesAgain(sub: Pick<Stripe.Subscription, "status" | "cancel_at_period_end" | "cancel_at" | "metadata">, paidCount: number): boolean {
+  if (!["active", "trialing", "past_due"].includes(sub.status)) return false;
+  if (sub.cancel_at_period_end) return false;
+  const installments = Number(sub.metadata?.installments ?? 0);
+  if (installments >= 2) return paidCount < installments;
+  return !sub.cancel_at;
 }
 
 /** The same, swallowing failure the way every webhook side effect here does. */
@@ -331,6 +352,18 @@ export async function listSubscriptions(): Promise<SubscriptionRow[]> {
 }
 
 export function rowOf(r: Record<string, unknown>): SubscriptionRow {
+  // A payment plan's end is not a cancellation, and this is the one place to
+  // say so: the member page, the Subscriptions page, the ledger, the trials
+  // list, the buyer's account page and what the apps are sent all read this
+  // row. The database keeps what Stripe said; `planEndsAt` carries the date.
+  const plan = {
+    installments: (r.installments as number) ?? null,
+    status: r.status as string,
+    cancelAt: r.cancel_at,
+    cancelAtPeriodEnd: Boolean(r.cancel_at_period_end),
+    paidInvoices: (r.paid_invoices as number) ?? 0,
+  };
+  const ownEnd = planRunsItsCourse(plan) || planPaidOff(plan);
   return {
     id: r.id as string,
     stripeSubscriptionId: r.stripe_subscription_id as string,
@@ -349,9 +382,10 @@ export function rowOf(r: Record<string, unknown>): SubscriptionRow {
     currentPeriodStart: (r.current_period_start as string) ?? null,
     currentPeriodEnd: (r.current_period_end as string) ?? null,
     cancelAtPeriodEnd: Boolean(r.cancel_at_period_end),
-    cancelAt: (r.cancel_at as string) ?? null,
-    canceledAt: (r.canceled_at as string) ?? null,
+    cancelAt: ownEnd ? null : ((r.cancel_at as string) ?? null),
+    canceledAt: ownEnd ? null : ((r.canceled_at as string) ?? null),
     endedAt: (r.ended_at as string) ?? null,
+    planEndsAt: ownEnd ? ((r.cancel_at as string) ?? (r.ended_at as string) ?? null) : null,
     paidInvoices: (r.paid_invoices as number) ?? 0,
     paidTotalCents: (r.paid_total_cents as number) ?? 0,
     firstPaidAt: (r.first_paid_at as string) ?? null,

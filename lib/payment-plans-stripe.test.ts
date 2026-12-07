@@ -6,15 +6,17 @@ const scheduleCancel = vi.fn(async () => ({}));
 const release = vi.fn(async () => ({}));
 const subCancel = vi.fn(async () => ({}));
 const retrieve = vi.fn(async (id: string) => ({ id, schedule: id === "sub_planned" ? "sub_sched_1" : null }));
+const paidInvoices = vi.fn(async (_q: unknown) => ({ data: [] as { amount_paid: number }[] }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/stripe", () => ({
   stripe: () => ({
     subscriptionSchedules: { create, update, cancel: scheduleCancel, release },
     subscriptions: { cancel: subCancel, retrieve },
+    invoices: { list: paidInvoices },
   }),
 }));
 
-const { scheduleInstalments, endSubscription, releaseSchedule } = await import("@/lib/payment-plans-stripe");
+const { scheduleInstalments, endSubscription, releaseSchedule, endedPlanIsPaidOff } = await import("@/lib/payment-plans-stripe");
 
 const sub = (trialEnd: number | null, interval_count = 1) => ({
   id: "sub_1",
@@ -70,5 +72,26 @@ describe("ending a subscription", () => {
     expect(release).toHaveBeenCalledWith("sub_sched_1");
     await releaseSchedule("sub_plain");
     expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a subscription Stripe has ended: was it a plan paid in full?", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const plan = { id: "sub_plan", metadata: { installments: "3" } };
+
+  it("yes when every instalment was paid", async () => {
+    paidInvoices.mockResolvedValueOnce({ data: [{ amount_paid: 90000 }, { amount_paid: 90000 }, { amount_paid: 90000 }] });
+    expect(await endedPlanIsPaidOff(plan)).toBe(true);
+    expect(paidInvoices).toHaveBeenCalledWith({ subscription: "sub_plan", status: "paid", limit: 100 });
+  });
+
+  it("no when it stopped short, and a trial's $0 opener is not a payment", async () => {
+    paidInvoices.mockResolvedValueOnce({ data: [{ amount_paid: 0 }, { amount_paid: 90000 }, { amount_paid: 90000 }] });
+    expect(await endedPlanIsPaidOff(plan)).toBe(false);
+  });
+
+  it("no for an ordinary subscription, without asking Stripe anything", async () => {
+    expect(await endedPlanIsPaidOff({ id: "sub_1", metadata: {} })).toBe(false);
+    expect(paidInvoices).not.toHaveBeenCalled();
   });
 });

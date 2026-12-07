@@ -126,18 +126,22 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 <div key={s.stripeSubscriptionId} className="mt-3 rounded-xl border border-border p-3 text-sm">
                   <div className="flex items-center justify-between gap-2 font-medium">
                     <span>{s.name}</span>
-                    <Pill tone={s.state === "paying" ? "good" : s.state === "on trial" ? "warn" : s.state === "past due" || s.state === "cancelling" || s.state === "cancelled" || s.state === "trial cancelled" ? "bad" : "quiet"}>{s.state}</Pill>
+                    <Pill tone={s.state === "paying" || s.state === "paid off" ? "good" : s.state === "on trial" ? "warn" : s.state === "past due" || s.state === "cancelling" || s.state === "cancelled" || s.state === "trial cancelled" ? "bad" : "quiet"}>{s.state}</Pill>
                   </div>
                   <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                     <dt className="text-muted">Price</dt><dd>{per(s)}{s.installments ? ` × ${s.installments}` : ""}</dd>
                     <dt className="text-muted">Started</dt><dd>{fmtDate(s.startedAt)}</dd>
                     {s.trialEnd && <><dt className="text-muted">Trial {new Date(s.trialEnd) > data.now ? "ends" : "ended"}</dt><dd>{fmtDate(s.trialEnd)}{s.state === "on trial" && s.nextChargeCents != null ? `, then ${money(s.nextChargeCents, s.currency)}` : ""}</dd></>}
-                    {s.nextChargeAt && s.state !== "on trial" && <><dt className="text-muted">Next charge</dt><dd>{fmtDate(s.nextChargeAt)}{s.nextChargeCents != null ? `, ${money(s.nextChargeCents, s.currency)}` : ""}</dd></>}
+                    {s.nextChargeAt && s.state !== "on trial" && <><dt className="text-muted">{s.installments ? "Next payment" : "Next charge"}</dt><dd>{fmtDate(s.nextChargeAt)}{s.nextChargeCents != null ? `, ${money(s.nextChargeCents, s.currency)}` : ""}</dd></>}
                     {s.nextChargeNote && <><dt className="text-muted">Discount</dt><dd>{s.nextChargeNote}</dd></>}
                     {s.state === "free access" && <><dt className="text-muted">Charged</dt><dd>$0, fully discounted</dd></>}
                     {s.cancelsAt && <><dt className="text-muted">Cancels</dt><dd>{fmtDate(s.cancelsAt)}</dd></>}
                     {s.canceledAt && <><dt className="text-muted">Cancelled</dt><dd>{fmtDate(s.canceledAt)}</dd></>}
-                    <dt className="text-muted">Paid so far</dt><dd>{s.paidInvoices} payment{s.paidInvoices === 1 ? "" : "s"}, {money(s.paidTotalCents, s.currency)}</dd>
+                    <dt className="text-muted">Paid so far</dt><dd>{s.installments ? `${s.paidInvoices} of ${s.installments} payments` : `${s.paidInvoices} payment${s.paidInvoices === 1 ? "" : "s"}`}, {money(s.paidTotalCents, s.currency)}</dd>
+                    {/* A plan is a purchase paid in parts. Stripe gives it an end
+                        date, which read here as "Cancels" and "Cancelled" on the
+                        day it was sold; what happens at the end is this. */}
+                    {s.installments && <><dt className="text-muted">After that</dt><dd>{s.state === "paid off" ? "paid in full, keeps access" : "keeps access; nothing to cancel"}</dd></>}
                   </dl>
                   {canEdit && s.state === "on trial" && (
                     <form action={extendTrialAction} className="mt-2 flex flex-wrap items-center gap-2">

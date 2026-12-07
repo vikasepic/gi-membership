@@ -103,7 +103,14 @@ export async function recordRenewal(
   // The checkout's own invoice is already an order — unless nothing on our
   // side ever wrote one, which is a subscription an app started. Seen 21 Sep
   // 2026: a member with two paid months and a Total paid of $0.
-  if (firstCharge && origin.fromOrder) return { recorded: false, reason: `billing_reason ${reason}` };
+  //
+  // Asked of the invoice as well as of our own rows, because the rows can be
+  // late: on 6 Dec 2026 this webhook ran two seconds before the checkout
+  // wrote the order line that ties the subscription to its order, found only
+  // the access row, took the sale for an app's, and booked its $900 a second
+  // time as a renewal. The mark the checkout leaves on the subscription is
+  // there from the instant Stripe creates it.
+  if (firstCharge && (origin.fromOrder || firstChargeIsTheCheckouts(invoice))) return { recorded: false, reason: `billing_reason ${reason}` };
 
   const { data: created, error } = await db
     .from("orders")
@@ -268,18 +275,32 @@ export async function recordRenewal(
  */
 function renewedPeriodOf(invoice: Stripe.Invoice): { start: Date; end: Date } | null {
   if (invoice.billing_reason !== "subscription_cycle") return null;
-  // The subscription's metadata, snapshotted onto the invoice: under `parent`
-  // now, on the root in older API versions. Checkout writes `installments`
-  // there for a payment plan.
+  // Checkout writes `installments` there for a payment plan.
+  if (subscriptionMetaOf(invoice).installments) return null;
+  const p = invoice.lines?.data?.[0]?.period;
+  if (!p?.end) return null;
+  return { start: new Date(p.start * 1000), end: new Date(p.end * 1000) };
+}
+
+/**
+ * The subscription's metadata as Stripe copied it onto the invoice: under
+ * `parent` now, on the root in older API versions.
+ */
+function subscriptionMetaOf(invoice: Stripe.Invoice): Record<string, string> {
   const i = invoice as unknown as {
     parent?: { subscription_details?: { metadata?: Record<string, string> | null } | null } | null;
     subscription_details?: { metadata?: Record<string, string> | null } | null;
   };
-  const meta = i.parent?.subscription_details?.metadata ?? i.subscription_details?.metadata ?? {};
-  if (meta.installments) return null;
-  const p = invoice.lines?.data?.[0]?.period;
-  if (!p?.end) return null;
-  return { start: new Date(p.start * 1000), end: new Date(p.end * 1000) };
+  return i.parent?.subscription_details?.metadata ?? i.subscription_details?.metadata ?? {};
+}
+
+/**
+ * Whether this invoice belongs to a subscription this store's checkout made.
+ * Every checkout path stamps `store_created` on the subscription as it
+ * creates it; one a connected app started has no such mark.
+ */
+export function firstChargeIsTheCheckouts(invoice: Stripe.Invoice): boolean {
+  return subscriptionMetaOf(invoice).store_created === "true";
 }
 
 /** Total tax on the invoice, across the API versions that moved it. */

@@ -32,7 +32,9 @@ describe("which invoices count", () => {
     // no order at all — its first charge is real money with no row, and it
     // is let through only when the origin came from the access row.
     expect(renewals).toContain("RENEWAL_REASONS.has(reason)");
-    expect(renewals).toContain("if (firstCharge && origin.fromOrder) return");
+    // And it is asked of the invoice too, not only of our rows: the rows can
+    // be two seconds late (see lib/payment-plan-end.test.ts).
+    expect(renewals).toContain("if (firstCharge && (origin.fromOrder || firstChargeIsTheCheckouts(invoice))) return");
     expect(renewals).toContain("fromOrder: true");
     expect(renewals).toContain("fromOrder: false");
   });

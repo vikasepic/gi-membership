@@ -1,3 +1,4 @@
+import { planRunsItsCourse } from "@/lib/payment-plans";
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { sendTrialEndingEmail } from "@/lib/subscription-emails";
@@ -43,6 +44,8 @@ export type Candidate = {
   status: string;
   cancelAt: string | null;
   cancelAtPeriodEnd: boolean;
+  /** Set for a payment plan, whose end date is not a cancellation. */
+  installments?: number | null;
   paidInvoices: number;
   /** When the reminder went out, if it has. See REMINDER_VALID_HOURS. */
   reminderSentAt: string | null;
@@ -64,7 +67,8 @@ export function dueForReminder(rows: Candidate[], now: Date, hoursAhead = HOURS_
   return rows.filter((r) => {
     if (r.status !== "trialing") return false;
     if (r.paidInvoices > 0) return false;
-    if (r.cancelAt || r.cancelAtPeriodEnd) return false;
+    // A plan's end date is the schedule's, not a cancellation: its trial still converts.
+    if ((r.cancelAt || r.cancelAtPeriodEnd) && !planRunsItsCourse({ ...r, installments: r.installments ?? null })) return false;
     const end = new Date(r.trialEnd).getTime();
     if (!Number.isFinite(end)) return false;
     if (r.reminderSentAt && new Date(r.reminderSentAt).getTime() >= end - REMINDER_VALID_HOURS * 3600_000) return false;
@@ -82,7 +86,7 @@ export async function sendDueTrialReminders(opts?: { dryRun?: boolean }): Promis
 
   const { data, error } = await db
     .from("subscriptions")
-    .select("stripe_subscription_id, trial_end, status, cancel_at, cancel_at_period_end, paid_invoices, trial_reminder_sent_at")
+    .select("stripe_subscription_id, trial_end, status, cancel_at, cancel_at_period_end, paid_invoices, trial_reminder_sent_at, installments")
     // Only the window, stamped or not: a stamp may belong to an earlier trial
     // end (see REMINDER_VALID_HOURS), so it cannot be filtered out here.
     .gt("trial_end", now.toISOString())
@@ -101,6 +105,7 @@ export async function sendDueTrialReminders(opts?: { dryRun?: boolean }): Promis
     status: r.status as string,
     cancelAt: (r.cancel_at as string | null) ?? null,
     cancelAtPeriodEnd: Boolean(r.cancel_at_period_end),
+    installments: (r.installments as number | null) ?? null,
     paidInvoices: (r.paid_invoices as number) ?? 0,
     reminderSentAt: (r.trial_reminder_sent_at as string | null) ?? null,
   }));

@@ -41,6 +41,41 @@ export function planSentence(
   return trial && trial > 0 ? `${trial} days free, then ${body}` : body;
 }
 
+const LIVE = new Set(["active", "trialing", "past_due"]);
+
+/**
+ * A plan running its course, as opposed to somebody leaving.
+ *
+ * Stripe has no "after N payments". The schedule ends the subscription on a
+ * date, which arrives on the subscription as a dated `cancel_at`, with
+ * `canceled_at` stamped the moment the schedule set it. Read plainly, every
+ * plan is "cancelling" from the day it is sold and was "cancelled" that same
+ * day, which is what the member page, the Subscriptions page and the buyer's
+ * own account page all said about the first plan sold (7 Dec 2026).
+ *
+ * A person stopping a plan early does not look like this: lib/members.ts
+ * releases the schedule and sets `cancel_at_period_end`. Once the
+ * subscription has ended the dates say nothing either way; `planPaidOff`
+ * counts the payments instead.
+ *
+ * ponytail: an end date somebody typed into the Stripe dashboard by hand, with
+ * the flag left off, reads as the plan's own. `planOutcome` still counts the
+ * invoices when it ends, so access is never decided by this.
+ */
+export function planRunsItsCourse(s: {
+  installments: number | null | undefined;
+  status: string;
+  cancelAt: unknown;
+  cancelAtPeriodEnd: boolean;
+}): boolean {
+  return s.installments != null && LIVE.has(s.status) && !!s.cancelAt && !s.cancelAtPeriodEnd;
+}
+
+/** Every instalment is in: the buyer owns it, whatever Stripe now calls the subscription. */
+export function planPaidOff(s: { installments: number | null | undefined; paidInvoices: number }): boolean {
+  return s.installments != null && s.paidInvoices >= s.installments;
+}
+
 /**
  * What a subscription ending means for a plan.
  *

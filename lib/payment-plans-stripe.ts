@@ -1,5 +1,6 @@
 import "server-only";
 import { stripe } from "@/lib/stripe";
+import { planOutcome } from "@/lib/payment-plans";
 
 /**
  * The Stripe half of a payment plan.
@@ -50,6 +51,23 @@ export async function scheduleInstalments(sub: SubLike, installments: number): P
     : [{ ...billing, start_date }];
   await s.subscriptionSchedules.update(schedule.id, { end_behavior: "cancel", phases });
   return schedule.id;
+}
+
+/**
+ * A subscription Stripe has ended: was it a plan with every instalment paid?
+ *
+ * Stripe ends a plan after its last instalment and calls that "canceled",
+ * the same word and the same event as somebody leaving. The invoices know
+ * which: only a paid one with money on it is an instalment, so a trial's $0
+ * opener is not. Asked by the webhook and by the repair job, so neither can
+ * take away what somebody finished paying for.
+ */
+export async function endedPlanIsPaidOff(sub: { id: string; metadata?: Record<string, string> | null }): Promise<boolean> {
+  const installments = Number(sub.metadata?.installments ?? 0);
+  if (installments < 2) return false;
+  const invoices = await stripe().invoices.list({ subscription: sub.id, status: "paid", limit: 100 });
+  const paid = invoices.data.filter((i) => (i.amount_paid ?? 0) > 0).length;
+  return planOutcome(installments, paid) === "paid_off";
 }
 
 /** The schedule managing a subscription, or null. */

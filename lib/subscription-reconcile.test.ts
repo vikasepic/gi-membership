@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { SubscriptionDrift } from "@/lib/subscription-reconcile";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => ({}) }));
+vi.mock("@/lib/stripe", () => ({ stripe: () => ({}) }));
+const { repairFor } = await import("@/lib/subscription-reconcile");
 
 // Which disagreements matter, and which are never acted on.
 //
@@ -64,5 +69,25 @@ describe("what the list puts first", () => {
   it("keeps the rest, rather than hiding them", () => {
     const rows = [drift({ losingAccess: false }), drift({ losingAccess: false })];
     expect(sort(rows)).toHaveLength(2);
+  });
+});
+
+describe("what the repair does about one disagreement", () => {
+  it("matches Stripe when Stripe gave an answer", () => {
+    expect(repairFor(drift({ ours: "canceled", theirs: "active" }))).toBe("match-stripe");
+    expect(repairFor(drift({ ours: "active", theirs: "canceled", losingAccess: false }))).toBe("match-stripe");
+  });
+
+  it("leaves alone what Stripe cannot find", () => {
+    expect(repairFor(drift({ theirs: "missing", losingAccess: false }))).toBe("leave");
+  });
+
+  it("does not cancel a payment plan that ended paid in full", () => {
+    // Stripe ends a plan after its last instalment, so it says "canceled"
+    // about somebody who has paid for everything. Matching Stripe there took
+    // their access away and tagged them Cancelled in the CRM. It only got this
+    // far when the webhook that marks a plan paid off was missed, which is
+    // exactly when nobody is watching.
+    expect(repairFor(drift({ ours: "active", theirs: "canceled", losingAccess: false, paidOff: true }))).toBe("paid-off");
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { planRunsItsCourse } from "@/lib/payment-plans";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { AppKind } from "@/lib/apps";
 import { builtinAppRoute } from "@/lib/builtin-apps/registry";
@@ -110,7 +111,7 @@ export async function listOwnedApps(userId: string, now = new Date()): Promise<L
       ? db.from("offers").select("id, grant_channels, description, image_url").in("id", offerIds)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     subIds.length
-      ? db.from("subscriptions").select("stripe_subscription_id, status, trial_end, cancel_at, cancel_at_period_end, current_period_end").in("stripe_subscription_id", subIds)
+      ? db.from("subscriptions").select("stripe_subscription_id, status, trial_end, cancel_at, cancel_at_period_end, current_period_end, installments").in("stripe_subscription_id", subIds)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     // The offers that sell one channel of an app on its own: where a missing
     // channel's "Add" goes. Oldest first, so the choice is the store's and not
@@ -169,8 +170,12 @@ export async function listOwnedApps(userId: string, now = new Date()): Promise<L
     // The trial's end, and an end date only when every subscription behind the
     // app is ending: cancelling Instagram while LinkedIn renews ends nothing.
     const live = m.subscriptionIds.map((id) => subById.get(id)).filter(Boolean) as Record<string, unknown>[];
+    // Not a payment plan's own end date: that is when the payments stop, and
+    // the buyer keeps the app after it.
     const endOf = (x: Record<string, unknown>) =>
-      (x.cancel_at as string | null) ?? (x.cancel_at_period_end ? ((x.current_period_end as string | null) ?? null) : null);
+      planRunsItsCourse({ installments: x.installments as number | null, status: x.status as string, cancelAt: x.cancel_at, cancelAtPeriodEnd: Boolean(x.cancel_at_period_end) })
+        ? null
+        : ((x.cancel_at as string | null) ?? (x.cancel_at_period_end ? ((x.current_period_end as string | null) ?? null) : null));
     const ends = live.length > 0 && live.every((x) => endOf(x)) ? live.map(endOf).sort().at(-1)! : null;
     const trial = live.find((x) => x.status === "trialing");
 
