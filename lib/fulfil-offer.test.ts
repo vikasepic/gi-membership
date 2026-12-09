@@ -19,9 +19,24 @@ vi.mock("@/lib/stripe", () => ({
   stripe: () => ({ subscriptions: { create, cancel, retrieve } }),
   stripeMode: () => "test",
 }));
+// What was done, in the order it was done: the order of "fail the order" and
+// "ask Stripe to cancel" is the thing one of the cases below is about.
+const ops = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/supabase/server", () => ({
   createServiceClient: () => ({
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
+    from: (table: string) => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }),
+      update: (row: Record<string, unknown>) => ({
+        eq: async () => {
+          ops.push(`${table}.update:${JSON.stringify(row)}`);
+          return { error: null };
+        },
+      }),
+      insert: async () => {
+        ops.push(`${table}.insert`);
+        return { error: null };
+      },
+    }),
   }),
 }));
 vi.mock("@/lib/store", async (orig) => ({
@@ -40,9 +55,12 @@ vi.mock("@/lib/trial-history", async (orig) => ({
 }));
 vi.mock("@/lib/attribution-names", () => ({ stripeAttributionWithNames: async () => ({}) }));
 
-const { fulfilOffer, FirstChargeDeclined, subscriptionStarted } = await import("@/lib/checkout");
+const { fulfilOffer, FirstChargeDeclined, subscriptionStarted, failUnstartedOrder } = await import("@/lib/checkout");
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  ops.length = 0;
+});
 
 const PLAN = {
   id: "o1",
@@ -113,5 +131,31 @@ describe("a first charge the bank declines", () => {
     await expect(buy()).resolves.toEqual({ subscriptionId: "sub_1" });
     expect(cancel).not.toHaveBeenCalled();
     expect(scheduleInstalments).toHaveBeenCalledWith(expect.objectContaining({ id: "sub_1" }), 12);
+  });
+});
+
+describe("failing a product order whose subscription never started", () => {
+  // The product checkout marks the order paid before it creates the
+  // subscription. Found in review: when the cancel itself failed, the throw
+  // skipped the line that set the order failed, and the buyer was sent on to
+  // "You're in" with an order booked as paid and nothing bought.
+  const run = () => failUnstartedOrder("ord_1", { id: "sub_1", status: "incomplete" }, { intentId: "seti_1" });
+
+  it("fails the order before it asks Stripe for anything", async () => {
+    cancel.mockImplementationOnce(async () => {
+      ops.push("stripe.cancel");
+      return {};
+    });
+    await run();
+    const failed = ops.indexOf('orders.update:{"status":"failed"}');
+    expect(failed).toBeGreaterThan(-1);
+    expect(ops.indexOf("stripe.cancel")).toBeGreaterThan(failed);
+  });
+
+  it("still fails the order, and does not throw, when the cancel cannot be made", async () => {
+    cancel.mockRejectedValueOnce(new Error("network"));
+    retrieve.mockRejectedValueOnce(new Error("network"));
+    await expect(run()).resolves.toBeUndefined();
+    expect(ops).toContain('orders.update:{"status":"failed"}');
   });
 });

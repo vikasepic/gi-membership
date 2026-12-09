@@ -810,6 +810,39 @@ async function cancelUnstarted(subscriptionId: string): Promise<void> {
   }
 }
 
+/**
+ * Fail a product order whose subscription never started.
+ *
+ * The product checkout claims the order as paid before it creates the
+ * subscription, so a declined first charge has to take that back. The order
+ * is failed FIRST: when the cancel below was what threw, the order stayed
+ * paid and the buyer was sent on to "You're in". A subscription that cannot
+ * be cancelled right now is not left charging anybody: Stripe does not retry
+ * an `incomplete` one and expires it within a day. It is recorded so it can
+ * be looked at.
+ */
+export async function failUnstartedOrder(
+  orderId: string,
+  sub: { id: string; status: string },
+  context: Record<string, unknown>,
+): Promise<void> {
+  await createServiceClient().from("orders").update({ status: "failed" }).eq("id", orderId);
+  await recordError({
+    source: "purchase",
+    message: new FirstChargeDeclined(sub.id, sub.status).message,
+    context: { orderId, ...context },
+  });
+  try {
+    await cancelUnstarted(sub.id);
+  } catch (e) {
+    await recordError({
+      source: "purchase",
+      message: `Could not cancel ${sub.id} after its first charge was declined; Stripe expires it within a day: ${messageOf(e)}`,
+      context: { orderId, ...context },
+    });
+  }
+}
+
 export async function fulfilOffer(args: {
   order: { id: string; stripeCustomerId: string };
   offer: Offer;
@@ -1283,13 +1316,7 @@ export async function finalizeOrder(intentId: string): Promise<"declined" | unde
     // Did the first charge go through? See FirstChargeDeclined. Before the
     // schedule, ownership, the bump, the emails and every report below.
     if (!subscriptionStarted(sub.status)) {
-      await cancelUnstarted(sub.id);
-      await db.from("orders").update({ status: "failed" }).eq("id", order.id);
-      await recordError({
-        source: "purchase",
-        message: new FirstChargeDeclined(sub.id, sub.status).message,
-        context: { intentId, orderId: order.id, userId: order.user_id },
-      });
+      await failUnstartedOrder(order.id as string, sub, { intentId, userId: order.user_id });
       return "declined";
     }
     // A plan: the schedule is what stops it after N. See the offer path.
