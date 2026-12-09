@@ -5,7 +5,7 @@ import { reportAffiliateSale } from "@/lib/affiliate-tracker";
 import { getStoreId, getOffer, getStoreName } from "@/lib/store";
 import { isOfferEligible, shouldShowOffer, immediateChargeCents, offerAtPrice, offerWithCouponTrial } from "@/lib/offers";
 import { livePrices, priceForChoice, shownPrices } from "@/lib/offer-prices";
-import { ownershipFor, fulfilOffer, fulfilBump, grantOfferOwnership, customerForUser, visitorFor, trackOfferSale } from "@/lib/checkout";
+import { ownershipFor, fulfilOffer, fulfilBump, grantOfferOwnership, customerForUser, visitorFor, trackOfferSale, FirstChargeDeclined } from "@/lib/checkout";
 import { orderForPaymentIntent } from "@/lib/orders";
 import { stripe, stripeMode } from "@/lib/stripe";
 import { countryOfPaymentMethod, normalizeCountry } from "@/lib/tax";
@@ -697,6 +697,9 @@ export async function completeOfferCheckout(
   // insert into a 23505 instead of a second `orders` row for one charge; only
   // the paid path sets stripe_payment_intent_id, so only it can collide here.
   let orderId: string;
+  // True only for the visit that wrote the order row, so a reclaim or a race
+  // does not count the purchase twice.
+  let freshInsert = false;
   if (orderErr) {
     if (orderErr.code === "23505" && paid) {
       const { data: existing, error: readErr } = await db
@@ -753,11 +756,7 @@ export async function completeOfferCheckout(
   } else {
     if (!inserted) return { ok: false, error: "order_failed" };
     orderId = inserted.id as string;
-    void recordVisitStep("purchase", {
-      visitId: (si.metadata?.visitId as string | undefined) || null,
-      orderId: inserted!.id as string,
-      valueCents: totalCents,
-    });
+    freshInsert = true;
   }
 
   try {
@@ -778,6 +777,16 @@ export async function completeOfferCheckout(
       // The money is in the intent the buyer just confirmed.
       prepaid: paid,
     });
+    // Counted as a purchase only once there is one: this used to fire when
+    // the order row was written, ahead of a first charge the bank could still
+    // decline, and a declined sale then stood as a purchase on /admin/traffic.
+    if (freshInsert) {
+      void recordVisitStep("purchase", {
+        visitId: (si.metadata?.visitId as string | undefined) || null,
+        orderId,
+        valueCents: totalCents,
+      });
+    }
 
     // Granting and the ledger line live inside the SAME try as the charge/
     // subscription, not after it. grantOfferOwnership really can throw — a
@@ -865,6 +874,9 @@ export async function completeOfferCheckout(
     // run, the PaymentIntent above has already succeeded, so "nothing was
     // charged" is no longer true and must never be shown to someone who has,
     // in fact, just paid.
+    // The bank refused the first charge of a new subscription. Its own key,
+    // because the buyer can act on it: another card.
+    if (e instanceof FirstChargeDeclined) return { ok: false, error: "card_declined" };
     return { ok: false, error: paid ? "grant_failed" : "charge_failed" };
   }
 

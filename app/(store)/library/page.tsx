@@ -26,6 +26,11 @@ const OFFER_STATUS: Record<string, string> = {
   added: "Added — it’s ready in your library.",
   already_owned: "You already have this — nothing was charged.",
   unavailable: "That offer isn’t available any more.",
+  // completeOfferCheckout, when the bank refuses the first charge of a new
+  // subscription (FirstChargeDeclined, lib/checkout.ts). The subscription is
+  // cancelled before this is shown, so "nothing was taken" is true.
+  card_declined:
+    "Your bank declined the charge, so nothing was taken and nothing was added. You can try again with another card.",
   // acceptOto's off-session charge for an upsell (lib/checkout.ts) — a
   // genuine decline BEFORE any money moves. True here; NOT the key the paid
   // checkout uses for its own fulfilment failures (see grant_failed below).

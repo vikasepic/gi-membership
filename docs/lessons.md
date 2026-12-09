@@ -1380,3 +1380,29 @@ exist, so prefer what the payment itself carries; and when a new kind of sale
 ships, open its member page the day the first one sells.
 `lib/payment-plans.ts`, `lib/subscriptions.ts`, `lib/renewals.ts`,
 `lib/subscription-reconcile.ts`, `lib/payment-plan-end.test.ts`.
+
+## A declined card bought a subscription (9 Dec 2026)
+
+Found in review of a price that takes $1,500 first, and true of every
+subscription sold here until then. Both checkouts save the card with a
+SetupIntent and then create the subscription from the server. When the bank
+declines the first invoice, Stripe does not throw: `subscriptions.create`
+returns a subscription in `incomplete`. Nothing read that status, so the
+order was written as paid, access was granted, the Purchase went to Meta and
+GA4, and the buyer kept all of it until Stripe expired the subscription about
+a day later. `pm_card_chargeCustomerFail` in test mode shows it in one run.
+
+Both creation sites now ask `subscriptionStarted(sub.status)` (`active` or
+`trialing`) before anything is built on the subscription. Anything else:
+cancel it, fail the order, grant and report nothing, and tell the buyer the
+bank declined (`card_declined` in the library, `?declined=1` on the
+thank-you page). The offer checkout's "purchase" step on /admin/traffic moved
+to after the fulfilment for the same reason. Rules: an API that returns an
+object has not said the thing worked, so read the status of anything that
+takes money before granting on it; a saved card is not a charged card; and
+the happy path of a money test proves nothing about the decline, so every
+new way to charge gets a declining test card beside the working one.
+`lib/checkout.ts` (`FirstChargeDeclined`, `fulfilOffer`, `finalizeOrder`),
+`lib/offer-checkout.ts`, `lib/fulfil-offer.test.ts`,
+`lib/payment-plan.integration.test.ts`,
+`lib/product-recurring.integration.test.ts`.

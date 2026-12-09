@@ -768,6 +768,48 @@ export async function orderIdForIntent(paymentIntentId: string): Promise<string 
   return (data?.id as string) ?? null;
 }
 
+/**
+ * The bank declined a new subscription's first charge.
+ *
+ * Stripe does not throw for this. `subscriptions.create` answers with a
+ * subscription in `incomplete`, and for as long as nothing read that status a
+ * declined card bought everything: a paid order, access, a Purchase reported
+ * to the ad platforms, all of it standing until Stripe expired the
+ * subscription about a day later (found 9 Dec 2026, in review of a price that
+ * takes $1,500 first). The message is what /admin/errors shows.
+ */
+export class FirstChargeDeclined extends Error {
+  readonly subscriptionId: string;
+  readonly status: string;
+  constructor(subscriptionId: string, status: string) {
+    super(`The first charge on ${subscriptionId} did not go through: Stripe reports "${status}". The subscription was cancelled and nothing was granted.`);
+    this.name = "FirstChargeDeclined";
+    this.subscriptionId = subscriptionId;
+    this.status = status;
+  }
+}
+
+/** A subscription Stripe has actually started: paid for, or on its trial. Nothing else is a sale. */
+export function subscriptionStarted(status: string): boolean {
+  return status === "active" || status === "trialing";
+}
+
+/**
+ * End a subscription that never started, so it cannot go on trying the card
+ * for a sale the buyer is about to be told did not happen. No schedule exists
+ * yet at either call site, so the subscription is cancelled directly. Stripe
+ * expires an `incomplete` one by itself; finding it already gone is success.
+ */
+async function cancelUnstarted(subscriptionId: string): Promise<void> {
+  try {
+    await stripe().subscriptions.cancel(subscriptionId);
+  } catch (e) {
+    const now = await stripe().subscriptions.retrieve(subscriptionId);
+    if (now.status === "canceled" || now.status === "incomplete_expired") return;
+    throw e;
+  }
+}
+
 export async function fulfilOffer(args: {
   order: { id: string; stripeCustomerId: string };
   offer: Offer;
@@ -885,6 +927,12 @@ export async function fulfilOffer(args: {
       },
       { idempotencyKey: idem },
     );
+    // Before anything is built on it: did the first charge go through? Every
+    // caller's catch already treats a throw from here as "nothing was sold".
+    if (!subscriptionStarted(sub.status)) {
+      await cancelUnstarted(sub.id);
+      throw new FirstChargeDeclined(sub.id, sub.status);
+    }
     // A plan: the schedule is what stops it after N. Sent to Stripe on every
     // fulfil, idempotent on the subscription, so a retry cannot make two.
     if (isPlan(offer)) await scheduleInstalments(sub, offer.installments!);
@@ -1056,7 +1104,12 @@ export async function fulfilBump(args: {
 
 // Idempotently finalize a paid order: mark paid, grant base ownership, fulfil
 // the bump. Safe to call twice (thank-you confirm AND webhook).
-export async function finalizeOrder(intentId: string): Promise<void> {
+//
+// Answers "declined" when the order's subscription never started (the bank
+// refused the first charge): the order is failed, nothing is granted or
+// reported, and the route that called this tells the buyer. Returned rather
+// than thrown, because nothing retries this path.
+export async function finalizeOrder(intentId: string): Promise<"declined" | undefined> {
   const db = createServiceClient();
   const COLUMNS =
     "id, store_id, user_id, status, stripe_customer_id, email, visitor_id, tracking_consent, stripe_tax_calculation_id, tax_cents, stripe_setup_intent_id, currency, buyer_country, client_ip, client_user_agent, source_url, subtotal_cents, discount_cents, coupon_code, utm_first, utm_last, referrer, visit_id";
@@ -1076,6 +1129,10 @@ export async function finalizeOrder(intentId: string): Promise<void> {
       .data;
   const order = found;
   if (!order || !order.user_id) return;
+  // A reload of the return page after a declined first charge says the same
+  // thing again. ponytail: the rare "chosen price was archived" failure below
+  // also lands here and reads as declined; before this it read "You're in".
+  if (order.status === "failed" && order.stripe_setup_intent_id) return "declined";
   if (order.status !== "pending") return; // already finalized, or refunded
 
   const isSetup = Boolean(order.stripe_setup_intent_id);
@@ -1223,6 +1280,18 @@ export async function finalizeOrder(intentId: string): Promise<void> {
       // each other produce ONE subscription rather than two.
       { idempotencyKey: `basesub_${intentId}` },
     );
+    // Did the first charge go through? See FirstChargeDeclined. Before the
+    // schedule, ownership, the bump, the emails and every report below.
+    if (!subscriptionStarted(sub.status)) {
+      await cancelUnstarted(sub.id);
+      await db.from("orders").update({ status: "failed" }).eq("id", order.id);
+      await recordError({
+        source: "purchase",
+        message: new FirstChargeDeclined(sub.id, sub.status).message,
+        context: { intentId, orderId: order.id, userId: order.user_id },
+      });
+      return "declined";
+    }
     // A plan: the schedule is what stops it after N. See the offer path.
     if (isPlan(price)) await scheduleInstalments(sub, price.installments!);
     baseSubscriptionId = sub.id;

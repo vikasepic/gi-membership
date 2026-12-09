@@ -248,6 +248,12 @@ describe("messages after a purchase", () => {
     state.apps = [contentEngine()];
     expect(await render("added")).toContain("Added — it’s ready in your library.");
   });
+
+  it("tells someone whose bank declined a subscription's first charge that nothing was taken", async () => {
+    expect(await render("card_declined")).toContain(
+      "Your bank declined the charge, so nothing was taken and nothing was added. You can try again with another card.",
+    );
+  });
 });
 
 describe("picking up where they left off", () => {

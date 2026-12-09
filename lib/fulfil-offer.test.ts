@@ -1,0 +1,117 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Offer } from "@/lib/types";
+
+/**
+ * A subscription whose first charge the bank declines.
+ *
+ * Stripe does not throw for it. `subscriptions.create` returns a subscription
+ * in `incomplete`, and until 9 Dec 2026 nothing read that: the order was
+ * written as paid, access was granted, the sale was reported, and the buyer
+ * kept all of it until Stripe expired the subscription about a day later. At
+ * $37 nobody noticed. The next thing sold this way takes $1,500 first.
+ */
+
+vi.mock("server-only", () => ({}));
+const create = vi.fn();
+const cancel = vi.fn();
+const retrieve = vi.fn();
+vi.mock("@/lib/stripe", () => ({
+  stripe: () => ({ subscriptions: { create, cancel, retrieve } }),
+  stripeMode: () => "test",
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createServiceClient: () => ({
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
+  }),
+}));
+vi.mock("@/lib/store", async (orig) => ({
+  ...(await orig<typeof import("@/lib/store")>()),
+  getStoreName: async () => "Greater Inside",
+}));
+vi.mock("@/lib/stripe-catalog", () => ({
+  ensureStripeProduct: async () => "prod_1",
+  ensureStripeProductForProduct: async () => "prod_p",
+}));
+const scheduleInstalments = vi.fn(async () => "sub_sched_1");
+vi.mock("@/lib/payment-plans-stripe", () => ({ scheduleInstalments }));
+vi.mock("@/lib/trial-history", async (orig) => ({
+  ...(await orig<typeof import("@/lib/trial-history")>()),
+  recordTrialStart: vi.fn(),
+}));
+vi.mock("@/lib/attribution-names", () => ({ stripeAttributionWithNames: async () => ({}) }));
+
+const { fulfilOffer, FirstChargeDeclined, subscriptionStarted } = await import("@/lib/checkout");
+
+beforeEach(() => vi.clearAllMocks());
+
+const PLAN = {
+  id: "o1",
+  key: "founders",
+  name: "Founders 2027",
+  currency: "usd",
+  billingType: "recurring",
+  interval: "month",
+  intervalCount: 1,
+  trialDays: null,
+  installments: 12,
+  priceCents: 15000,
+} as Offer;
+const sub = (status: string) => ({
+  id: "sub_1",
+  status,
+  trial_end: null,
+  items: { data: [{ price: { id: "price_1", recurring: { interval: "month", interval_count: 1 } } }] },
+});
+const buy = (offer: Offer = PLAN) =>
+  fulfilOffer({ order: { id: "ord_1", stripeCustomerId: "cus_1" }, offer, paymentMethodId: "pm_1" });
+
+describe("which statuses are a sale", () => {
+  it("only a subscription Stripe has started", () => {
+    expect(subscriptionStarted("active")).toBe(true);
+    expect(subscriptionStarted("trialing")).toBe(true);
+    for (const s of ["incomplete", "incomplete_expired", "past_due", "unpaid", "canceled", "paused", ""]) {
+      expect(subscriptionStarted(s)).toBe(false);
+    }
+  });
+});
+
+describe("a first charge the bank declines", () => {
+  it.each(["incomplete", "incomplete_expired"])("comes back %s: cancelled, and nothing after it runs", async (status) => {
+    create.mockResolvedValueOnce(sub(status));
+    await expect(buy()).rejects.toBeInstanceOf(FirstChargeDeclined);
+    expect(cancel).toHaveBeenCalledWith("sub_1");
+    expect(scheduleInstalments).not.toHaveBeenCalled();
+  });
+
+  it("says which subscription and what Stripe called it, for the Errors page", async () => {
+    create.mockResolvedValueOnce(sub("incomplete"));
+    const err = await buy().catch((e) => e);
+    expect(err.subscriptionId).toBe("sub_1");
+    expect(err.status).toBe("incomplete");
+    expect(err.message).toContain("sub_1");
+    expect(err.message).toContain("incomplete");
+  });
+
+  it("still declines when Stripe has already cancelled it", async () => {
+    create.mockResolvedValueOnce(sub("incomplete"));
+    cancel.mockRejectedValueOnce(new Error("already canceled"));
+    retrieve.mockResolvedValueOnce({ id: "sub_1", status: "canceled" });
+    await expect(buy()).rejects.toBeInstanceOf(FirstChargeDeclined);
+  });
+
+  it("does not swallow a cancel that failed for another reason", async () => {
+    // A subscription left open would keep trying the card for a sale the
+    // buyer was told did not happen.
+    create.mockResolvedValueOnce(sub("incomplete"));
+    cancel.mockRejectedValueOnce(new Error("network"));
+    retrieve.mockResolvedValueOnce({ id: "sub_1", status: "incomplete" });
+    await expect(buy()).rejects.toThrow("network");
+  });
+
+  it.each(["active", "trialing"])("comes back %s: carries on exactly as before", async (status) => {
+    create.mockResolvedValueOnce(sub(status));
+    await expect(buy()).resolves.toEqual({ subscriptionId: "sub_1" });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(scheduleInstalments).toHaveBeenCalledWith(expect.objectContaining({ id: "sub_1" }), 12);
+  });
+});

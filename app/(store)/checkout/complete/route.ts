@@ -34,8 +34,9 @@ export async function GET(request: Request) {
   // by far the worst outcome available. finalizeOrder is idempotent and the
   // Stripe webhook calls it too, so a failure here is recoverable; an error
   // page shown to someone who just paid is not.
+  let outcome: Awaited<ReturnType<typeof finalizeOrder>>;
   try {
-    await finalizeOrder(paymentIntent);
+    outcome = await finalizeOrder(paymentIntent);
   } catch (e) {
     console.error("[complete] finalizeOrder failed (webhook will retry):", e);
   }
@@ -63,6 +64,11 @@ export async function GET(request: Request) {
     // with a link the ordinary way.
     console.error("[complete] auto sign-in failed:", e);
   }
+
+  // The one case where nothing was bought: a subscription whose first charge
+  // the bank refused. Signed in first, above, so "try again" is one click; no
+  // upsell, and a page that says what happened.
+  if (outcome === "declined") return go("/checkout/thank-you?declined=1");
 
   // resolveOtoForOrder retrieves the PaymentIntent, which throws on an id Stripe
   // doesn't know. Missing the upsell is a lost opportunity; failing the whole

@@ -127,6 +127,49 @@ describe.skipIf(!canRun)("a payment plan, end to end (Stripe test mode)", () => 
     expect(days).toBeGreaterThan(85);
     expect(days).toBeLessThan(95);
   }, 60_000);
+
+  it("a card the bank declines on the first charge buys nothing", async () => {
+    // Stripe does not throw for this: it hands back a subscription in
+    // `incomplete`. Until 9 Dec 2026 nothing read that, and the buyer got a
+    // paid order and access for the day it took Stripe to expire it.
+    const offerId = await planOffer(null);
+    const { userId, email } = await member();
+    const start = await startOfferCheckout({ userId, email, offerId });
+    if (!start.ok) throw new Error(start.error);
+    const siId = start.clientSecret.split("_secret_")[0];
+    // This test card saves like any other and then declines every charge.
+    await stripe().setupIntents.confirm(siId, {
+      payment_method: "pm_card_chargeCustomerFail",
+      return_url: "http://localhost:3000/x",
+    });
+
+    expect(await completeOfferCheckout(siId)).toEqual({ ok: false, error: "card_declined" });
+
+    const db = createServiceClient();
+    const orders = async () =>
+      (await db.from("orders").select("id, status").eq("user_id", userId).order("created_at")).data ?? [];
+    const owned = async () => (await db.from("ownership").select("id").eq("user_id", userId)).data ?? [];
+    const first = await orders();
+    expect(first).toHaveLength(1);
+    expect(first[0].status).toBe("failed");
+    expect(await owned()).toHaveLength(0);
+    const { data: lines } = await db.from("order_items").select("id").eq("order_id", first[0].id);
+    expect(lines).toHaveLength(0);
+
+    // And nothing is left in Stripe to go on trying the card.
+    const customer = (await stripe().setupIntents.retrieve(siId)).customer as string;
+    const subs = async () => (await stripe().subscriptions.list({ customer, status: "all" })).data;
+    const made = await subs();
+    expect(made).toHaveLength(1);
+    expect(["canceled", "incomplete_expired"]).toContain(made[0].status);
+
+    // The buyer reloads the return page. Still nothing sold, and no second subscription.
+    const again = await completeOfferCheckout(siId);
+    expect(again.ok).toBe(false);
+    expect(await owned()).toHaveLength(0);
+    expect(await subs()).toHaveLength(1);
+    for (const o of await orders()) expect(o.status).toBe("failed");
+  }, 60_000);
 });
 
 afterAll(async () => {

@@ -52,9 +52,30 @@ function otoNote(status: string): { tone: "good" | "info"; text: string } | null
 export default async function ThankYouPage({
   searchParams,
 }: {
-  searchParams: Promise<{ payment_intent?: string; redirect_status?: string; oto?: string }>;
+  searchParams: Promise<{ payment_intent?: string; redirect_status?: string; oto?: string; declined?: string }>;
 }) {
-  const { payment_intent, redirect_status, oto } = await searchParams;
+  const { payment_intent, redirect_status, oto, declined } = await searchParams;
+
+  // The bank refused the first charge of a subscription after the card was
+  // saved (/checkout/complete sends them here). Nothing was sold: so before
+  // anything below can finalise an order, read a receipt or report a
+  // purchase, this page says so and stops.
+  if (declined) {
+    return (
+      <div className="mx-auto flex max-w-lg flex-col items-center gap-6 py-16 text-center">
+        <h1 className="text-3xl">Your bank declined the charge</h1>
+        <p className="text-muted">
+          Nothing was taken and nothing was added. You can try again with another card.
+        </p>
+        <Link
+          href="/"
+          className="rounded-full bg-primary px-6 py-3 font-medium text-primary-fg transition-colors hover:bg-primary-hover"
+        >
+          Back to the store
+        </Link>
+      </div>
+    );
+  }
 
   // Finalize idempotently (the webhook calls finalizeOrder too).
   if (payment_intent && redirect_status === "succeeded") {

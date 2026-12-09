@@ -120,6 +120,47 @@ async function buy(slug: string, attribution?: Attribution | null) {
 }
 
 describe.skipIf(!canRun)("a product sold on a recurring price (integration)", () => {
+  it("a card the bank declines on the first charge buys nothing", async () => {
+    // The same fault as on the offer checkout, at the product's own
+    // subscription: Stripe answers `incomplete` and nothing used to read it.
+    const product = await makeProduct({
+      billing_type: "recurring",
+      interval: "month",
+      interval_count: 1,
+      trial_days: null,
+      price_cents: 900,
+    });
+    const { res } = await buy(product.slug);
+    if (!res.ok) throw new Error("unreachable");
+    const siId = res.clientSecret.split("_secret_")[0];
+    expect(siId.startsWith("seti_")).toBe(true);
+    // Saves like any card, then declines every charge.
+    await stripe().setupIntents.confirm(siId, {
+      payment_method: "pm_card_chargeCustomerFail",
+      return_url: "http://localhost:3000/checkout/complete",
+    });
+
+    expect(await finalizeOrder(siId)).toBe("declined");
+
+    const db = createServiceClient();
+    const { data: order } = await db
+      .from("orders")
+      .select("id, status, user_id, stripe_customer_id")
+      .eq("stripe_setup_intent_id", siId)
+      .single();
+    expect(order!.status).toBe("failed");
+    const { data: owned } = await db.from("ownership").select("id").eq("user_id", order!.user_id as string);
+    expect(owned).toHaveLength(0);
+    const subs = (await stripe().subscriptions.list({ customer: order!.stripe_customer_id as string, status: "all" })).data;
+    expect(subs).toHaveLength(1);
+    expect(["canceled", "incomplete_expired"]).toContain(subs[0].status);
+
+    // The thank-you page and a reload both ask again, and get the same answer.
+    expect(await finalizeOrder(siId)).toBe("declined");
+    const { data: after } = await db.from("ownership").select("id").eq("user_id", order!.user_id as string);
+    expect(after).toHaveLength(0);
+  }, 60_000);
+
   it("saves the card, subscribes on the right terms, and grants access", async () => {
     const product = await makeProduct({
       billing_type: "recurring",
