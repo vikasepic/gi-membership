@@ -11,6 +11,7 @@ import { SaveStatus, useJustSaved, useSlowSave } from "@/components/admin/save-s
 import { OFFER_FIELD_TABS, summarise, tabToShow, tabsWithErrors } from "@/lib/save-feedback";
 import type { Offer } from "@/lib/types";
 import type { OfferPrice } from "@/lib/offer-prices";
+import { endsWithTerm } from "@/lib/payment-plans";
 import type { ProductOption, AppOption, OfferOption } from "@/lib/admin";
 import type { Course } from "@/lib/courses";
 import { money } from "@/lib/money";
@@ -59,6 +60,9 @@ export function OfferForm({
   // offers one.
   const [prices, setPrices] = useState<OfferPrice[]>(offer?.prices ?? []);
   const hasTrial = prices.some((p) => (p.trialDays ?? 0) > 0);
+  // The same idea for a fixed term: its tag only matters while some way to
+  // pay ends access when its payments do.
+  const hasTerm = prices.some(endsWithTerm);
   const [dirty, setDirty] = useState(false);
   const [active, setActive] = useState(offer ? offer.active : true);
   // Which app is being granted, so the channel tickboxes can follow it. An
@@ -379,6 +383,8 @@ export function OfferForm({
           name="prices"
           usage={usage}
           onChange={setPrices}
+          // Offers only: a product's price table has no such columns.
+          termSettings
         />
         <Field label="Currency" hint="every way to pay shares it">
           <input name="currency" defaultValue={offer?.currency ?? defaultCurrency} className={input} />
@@ -679,6 +685,24 @@ export function OfferForm({
             className={input}
           />
         </Field>
+
+        {/* Only for an offer with a fixed term. A term that runs its course
+            is not somebody leaving, so it gets its own tag and the Cancelled
+            one is left alone. */}
+        {hasTerm && (
+          <Field
+            label="Term ended tag ID"
+            hint="Applied when the last payment's period ends with every payment in. The buyer tag comes off; the Cancelled tag is left alone."
+          >
+            <input
+              name="activecampaignTermEndedTagId"
+              defaultValue={offer?.activecampaignTermEndedTagId ?? ""}
+              inputMode="numeric"
+              placeholder="e.g. 47"
+              className={input}
+            />
+          </Field>
+        )}
       </Section>
       </TabPanel>
 

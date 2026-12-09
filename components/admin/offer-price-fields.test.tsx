@@ -55,3 +55,86 @@ describe("a way to pay's name", () => {
     expect(pricesField.parse(raw)[0].label).toBe(LONG);
   });
 });
+
+describe("a first payment and a term (offer prices only)", () => {
+  // Founders 2027 before its two settings: 12 monthly payments of $150.
+  const plan = () => ({ ...newOfferPrice("p1"), billingType: "recurring" as const, interval: "month" as const, installments: 12, priceCents: 15000 });
+  const mount = (termSettings: boolean) => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<OfferPriceFields prices={[plan()]} currency="usd" name="prices" termSettings={termSettings} />));
+    return root;
+  };
+  const posted = () => JSON.parse(host!.querySelector<HTMLInputElement>('input[name="prices"]')!.value)[0];
+  const type = (el: HTMLInputElement, value: string) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  it("posts both when an offer's plan sets them", () => {
+    const root = mount(true);
+    type(host!.querySelector<HTMLInputElement>('input[aria-label="First payment"]')!, "1500");
+    act(() => host!.querySelector<HTMLInputElement>('input[aria-label="Access ends with the term"]')!.click());
+    expect(posted()).toMatchObject({ installments: 12, firstPaymentCents: 150000, accessEndsWithTerm: true });
+    // And the save accepts exactly what the editor posts.
+    expect(pricesField.safeParse(JSON.stringify([posted()])).success).toBe(true);
+    act(() => root.unmount());
+  });
+
+  it("clears both when the price stops being a plan", () => {
+    const root = mount(true);
+    type(host!.querySelector<HTMLInputElement>('input[aria-label="First payment"]')!, "1500");
+    act(() => host!.querySelector<HTMLInputElement>('input[aria-label="Access ends with the term"]')!.click());
+    const bills = host!.querySelector<HTMLSelectElement>('select[aria-label="Bills"]')!;
+    act(() => {
+      bills.value = "month";
+      bills.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(posted()).toMatchObject({ installments: null, firstPaymentCents: null, accessEndsWithTerm: false });
+    act(() => {
+      bills.value = "one_time";
+      bills.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(posted()).toMatchObject({ firstPaymentCents: null, accessEndsWithTerm: false });
+    act(() => root.unmount());
+  });
+
+  it("blank means no first payment", () => {
+    const root = mount(true);
+    const first = host!.querySelector<HTMLInputElement>('input[aria-label="First payment"]')!;
+    type(first, "1500");
+    type(first, "");
+    expect(posted().firstPaymentCents).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("locks free days while there is a first payment: the two contradict each other", () => {
+    const root = mount(true);
+    const free = () => host!.querySelector<HTMLInputElement>('input[aria-label="Free trial days"]')!;
+    expect(free().disabled).toBe(false);
+    type(host!.querySelector<HTMLInputElement>('input[aria-label="First payment"]')!, "1500");
+    expect(free().disabled).toBe(true);
+    expect(posted().trialDays).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("shows neither on a product's plan, which is rendered without the prop", () => {
+    const root = mount(false);
+    expect(host!.querySelector('input[aria-label="First payment"]')).toBeNull();
+    expect(host!.querySelector('input[aria-label="Access ends with the term"]')).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("shows neither on an offer price that is not a plan", () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<OfferPriceFields prices={[{ ...plan(), installments: null }]} currency="usd" name="prices" termSettings />));
+    expect(host.querySelector('input[aria-label="First payment"]')).toBeNull();
+    act(() => root.unmount());
+  });
+});

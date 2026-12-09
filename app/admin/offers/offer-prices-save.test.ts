@@ -244,3 +244,26 @@ describe("where the offer sits on the storefront", () => {
     expect(updated.mock.calls[0][1]).toMatchObject({ showRecentBuyers: true });
   });
 });
+
+describe("saving the term-ended tag", () => {
+  const TERM = { ...PRICE, trialDays: null, priceCents: 15000, installments: 12, firstPaymentCents: 150000, accessEndsWithTerm: true };
+
+  it("carries the tag id and the price's two settings to the write", async () => {
+    await saveOffer({}, form([TERM], { activecampaignTermEndedTagId: "303" }));
+    const sent = updated.mock.calls.at(-1)![1] as { activecampaignTermEndedTagId: string | null; prices: Record<string, unknown>[] };
+    expect(sent.activecampaignTermEndedTagId).toBe("303");
+    expect(sent.prices[0]).toMatchObject({ installments: 12, firstPaymentCents: 150000, accessEndsWithTerm: true });
+  });
+
+  it("stores nothing when the field is left empty", async () => {
+    await saveOffer({}, form([TERM], { activecampaignTermEndedTagId: "" }));
+    expect((updated.mock.calls.at(-1)![1] as { activecampaignTermEndedTagId: string | null }).activecampaignTermEndedTagId).toBeNull();
+  });
+
+  it("refuses a tag name, which would never match on the day a term ends", async () => {
+    const before = updated.mock.calls.length;
+    const res = await saveOffer({}, form([TERM], { activecampaignTermEndedTagId: "term ended" }));
+    expect(JSON.stringify(res)).toContain("Term-ended tag ID must be the numeric id from ActiveCampaign");
+    expect(updated.mock.calls.length).toBe(before);
+  });
+});

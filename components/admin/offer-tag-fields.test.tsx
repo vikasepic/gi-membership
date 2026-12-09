@@ -26,7 +26,7 @@ afterEach(() => {
   if (r) act(() => r.unmount());
 });
 
-function mount(trialDays: number | null) {
+function mount(trialDays: number | null, over: Record<string, unknown> = {}) {
   const price = {
     id: "p1",
     label: "",
@@ -37,6 +37,7 @@ function mount(trialDays: number | null) {
     priceCents: 2900,
     compareAtCents: null,
     archived: false,
+    ...over,
   };
   document.body.innerHTML = "";
   const host = document.createElement("div");
@@ -119,5 +120,31 @@ describe("the lifecycle tag fields", () => {
     mount(7);
     type("trialDays", "0");
     expect(field("activecampaignTrialTagId")).toBeNull();
+  });
+});
+
+describe("the term-ended tag field", () => {
+  // The tag is for a fixed term running its course. An offer with no such
+  // price has nothing that could ever fire it.
+  it("is offered when a way to pay ends access with its term", () => {
+    mount(null, { installments: 12, priceCents: 15000, firstPaymentCents: 150000, accessEndsWithTerm: true });
+    expect(field("activecampaignTermEndedTagId")).toBeTruthy();
+  });
+
+  it("is not offered for an ordinary monthly price", () => {
+    mount(null);
+    expect(field("activecampaignTermEndedTagId")).toBeNull();
+  });
+
+  it("is not offered for a payment plan that keeps access", () => {
+    mount(null, { installments: 3 });
+    expect(field("activecampaignTermEndedTagId")).toBeNull();
+  });
+
+  it("appears the moment the term is ticked on a plan", () => {
+    mount(null, { installments: 12 });
+    expect(field("activecampaignTermEndedTagId")).toBeNull();
+    act(() => document.querySelector<HTMLInputElement>('input[aria-label="Access ends with the term"]')!.click());
+    expect(field("activecampaignTermEndedTagId")).toBeTruthy();
   });
 });

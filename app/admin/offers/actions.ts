@@ -118,6 +118,14 @@ const schema = z
       .regex(/^\d*$/, "Cancelled tag ID must be the numeric id from ActiveCampaign")
       .optional()
       .default(""),
+    // A fixed term running its course (0101). Optional: the field only shows
+    // for an offer with such a price.
+    activecampaignTermEndedTagId: z
+      .string()
+      .trim()
+      .regex(/^\d*$/, "Term-ended tag ID must be the numeric id from ActiveCampaign")
+      .optional()
+      .default(""),
     // Derived from OTO_TEMPLATES rather than repeated. Listing the layouts
     // here by hand is what broke saving: `sales` was added to the database
     // constraint, the registry and the dropdown, and this copy was missed, so
@@ -266,6 +274,7 @@ export async function saveOffer(_prev: SaveState, formData: FormData): Promise<S
     activecampaignTagId: v.activecampaignTagId?.trim() || null,
     activecampaignTrialTagId: v.activecampaignTrialTagId?.trim() || null,
     activecampaignCancelledTagId: v.activecampaignCancelledTagId?.trim() || null,
+    activecampaignTermEndedTagId: v.activecampaignTermEndedTagId?.trim() || null,
     otoTemplate: v.otoTemplate,
     otoBody: v.otoBody,
     otoVideoUrl: v.otoVideoUrl,

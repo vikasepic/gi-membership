@@ -33,6 +33,7 @@ export function OfferPriceFields({
   name,
   usage = {},
   onChange,
+  termSettings = false,
 }: {
   prices: OfferPrice[];
   currency: string;
@@ -40,6 +41,12 @@ export function OfferPriceFields({
   usage?: PriceUsage;
   /** For the prototype's live preview. The form posts the hidden input. */
   onChange?: (next: OfferPrice[]) => void;
+  /**
+   * Show a plan's first payment and "access ends" settings (0101). Only the
+   * offer form passes it: a product's price table has neither column, so the
+   * product editor must never post them.
+   */
+  termSettings?: boolean;
 }) {
   const [list, setList] = useState<OfferPrice[]>(
     prices.length > 0 ? prices : [newOfferPrice(id())],
@@ -183,7 +190,16 @@ export function OfferPriceFields({
                         e.target.value === "one_time"
                           ? // A one-time purchase has nothing to trial, so the
                             // trial goes with it rather than lingering unused.
-                            { billingType: "one_time", interval: null, trialDays: null, installments: null }
+                            // And so do a plan's first payment and term:
+                            // neither means anything without instalments.
+                            {
+                              billingType: "one_time",
+                              interval: null,
+                              trialDays: null,
+                              installments: null,
+                              firstPaymentCents: null,
+                              accessEndsWithTerm: false,
+                            }
                           : e.target.value === "plan"
                             ? // A plan: three monthly payments to start from,
                               // the interval still editable beside it.
@@ -196,6 +212,8 @@ export function OfferPriceFields({
                                 billingType: "recurring",
                                 interval: e.target.value as OfferPrice["interval"],
                                 installments: null,
+                                firstPaymentCents: null,
+                                accessEndsWithTerm: false,
                               },
                       )
                     }
@@ -263,7 +281,10 @@ export function OfferPriceFields({
                     type="number"
                     min={0}
                     placeholder="none"
-                    disabled={p.billingType !== "recurring"}
+                    // A first payment and "free for N days" contradict each
+                    // other: the button would say $0 while the first payment
+                    // billed. The save refuses the pair as well.
+                    disabled={p.billingType !== "recurring" || p.firstPaymentCents != null}
                     className={inputClass}
                     value={p.trialDays ?? ""}
                     onChange={(e) =>
@@ -271,6 +292,45 @@ export function OfferPriceFields({
                     }
                   />
                 </label>
+
+                {termSettings && p.installments !== null && (
+                  <>
+                    <label className="flex flex-col gap-1 text-[0.68rem] text-muted">
+                      {/* The whole first charge, not an amount on top: $1,500
+                          here and $150 as the price reads "$1,500 today, then
+                          11 payments of $150". */}
+                      First payment
+                      <input
+                        aria-label="First payment"
+                        type="number"
+                        min={0}
+                        step={1}
+                        placeholder="same as the rest"
+                        className={inputClass}
+                        value={p.firstPaymentCents != null ? p.firstPaymentCents / 100 : ""}
+                        onChange={(e) =>
+                          edit(
+                            i,
+                            e.target.value === ""
+                              ? { firstPaymentCents: null }
+                              : { firstPaymentCents: Math.round(Number(e.target.value) * 100), trialDays: null },
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="col-span-2 flex items-center gap-2 self-end pb-1.5 text-[0.72rem] text-muted">
+                      <input
+                        aria-label="Access ends with the term"
+                        type="checkbox"
+                        checked={p.accessEndsWithTerm === true}
+                        onChange={(e) => edit(i, { accessEndsWithTerm: e.target.checked })}
+                      />
+                      {/* Off is a payment plan: the last payment makes it
+                          theirs to keep. On is a fixed term. */}
+                      Access ends after the last payment
+                    </label>
+                  </>
+                )}
               </div>
             </li>
           );

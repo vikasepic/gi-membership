@@ -14,6 +14,9 @@ import { newOfferPrice, type OfferPrice } from "@/lib/offer-prices";
  */
 const canRun = !!process.env.SUPABASE_SERVICE_ROLE_KEY;
 const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+// The one column the offer editor writes for this, by its database name: a
+// typo here or in toOfferRow is a tag that silently never fires.
+const toOfferRowTag = (id: string) => ({ activecampaign_term_ended_tag_id: id });
 let offerId = "";
 let productId = "";
 
@@ -120,6 +123,12 @@ describe.skipIf(!canRun)("a price with a first payment and a term, in the databa
     expect(offer!.prices[0]).toMatchObject({ firstPaymentCents: 150000, accessEndsWithTerm: true, installments: 12 });
     expect(offer).toMatchObject({ firstPaymentCents: 150000, accessEndsWithTerm: true, installments: 12 });
     await clear();
+  });
+
+  it("stores the term-ended tag on the offer and hands it to every reader", async () => {
+    const { error } = await db().from("offers").update(toOfferRowTag("303")).eq("id", offerId);
+    expect(error).toBeNull();
+    expect((await getOffer(offerId))!.activecampaignTermEndedTagId).toBe("303");
   });
 
   it("saves them through savePrices, and reads them back", async () => {

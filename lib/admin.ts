@@ -273,6 +273,7 @@ export type OfferInput = {
   showRecentBuyers?: boolean;
   activecampaignTrialTagId?: string | null;
   activecampaignCancelledTagId?: string | null;
+  activecampaignTermEndedTagId?: string | null;
   otoTemplate?: string;
   otoBody?: string | null;
   otoVideoUrl?: string | null;
@@ -367,6 +368,7 @@ function toOfferRow(input: OfferInput, storeId: string) {
     activecampaign_tag_id: input.activecampaignTagId ?? null,
     activecampaign_trial_tag_id: input.activecampaignTrialTagId ?? null,
     activecampaign_cancelled_tag_id: input.activecampaignCancelledTagId ?? null,
+    activecampaign_term_ended_tag_id: input.activecampaignTermEndedTagId ?? null,
     oto_template: input.otoTemplate || "visual",
     oto_body: input.otoBody?.trim() || null,
     oto_video_url: input.otoVideoUrl?.trim() || null,
