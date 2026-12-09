@@ -116,6 +116,10 @@ export type Offer = {
   /** Projected from the chosen price by offerAtPrice; the offer row has no column. */
   installments?: number | null;
   priceCents: number;
+  /** As `installments`: mirrored from the headline price, projected by offerAtPrice (0101). */
+  firstPaymentCents?: number | null;
+  /** As `installments`. True: access ends when the term does. */
+  accessEndsWithTerm?: boolean;
   compareAtCents: number | null;
   currency: string;
   headline: string;
@@ -188,6 +192,8 @@ export type Offer = {
   activecampaignTrialTagId: string | null;
   /** Applied when access ends. Never removed. */
   activecampaignCancelledTagId: string | null;
+  /** Applied when a fixed term runs its course with every payment in (0101). Not a cancellation. */
+  activecampaignTermEndedTagId?: string | null;
   /** Checkout-bump copy. Null falls back to headline/description. */
   bumpHeadline: string | null;
   bumpDescription: string | null;

@@ -37,6 +37,14 @@ export type OfferPrice = {
   /** Set: charge this many times, then stop. A payment plan. See lib/payment-plans.ts. */
   installments: number | null;
   priceCents: number;
+  /**
+   * What the first charge is, in place of `priceCents`. Offer prices only, and
+   * only with `installments`: "$1,500 today, then 11 payments of $150".
+   * Optional so every fixture written before 0101 still type-checks.
+   */
+  firstPaymentCents?: number | null;
+  /** When the last period of the instalments ends, access ends. Without it a plan keeps what it bought. */
+  accessEndsWithTerm?: boolean;
   compareAtCents: number | null;
   /** Hidden from new buyers. Never deleted while anybody is on it. */
   archived: boolean;
@@ -81,8 +89,40 @@ export function newOfferPrice(id: string): OfferPrice {
     trialDays: null,
     installments: null,
     priceCents: 0,
+    firstPaymentCents: null,
+    accessEndsWithTerm: false,
     compareAtCents: null,
     archived: false,
+  };
+}
+
+/**
+ * A price as the row its table holds, minus the owner's id.
+ *
+ * The first payment and the term are offer columns (0101). A product's table
+ * does not have them, so for a product they are not sent at all: a key
+ * PostgREST does not know fails the whole save. On an offer they are cleared
+ * for anything that is not a recurring price, whatever the form still held.
+ */
+export function priceRow(p: OfferPrice, sortOrder: number, owner: "offer" | "product"): Record<string, unknown> {
+  const recurring = p.billingType === "recurring";
+  return {
+    label: p.label.trim() || null,
+    billing_type: p.billingType,
+    interval: recurring ? p.interval : null,
+    interval_count: Math.max(1, Math.round(p.intervalCount || 1)),
+    trial_days: recurring ? p.trialDays : null,
+    installments: recurring ? p.installments : null,
+    price_cents: p.priceCents,
+    compare_at_cents: p.compareAtCents,
+    sort_order: sortOrder,
+    archived: p.archived,
+    ...(owner === "offer"
+      ? {
+          first_payment_cents: recurring ? (p.firstPaymentCents ?? null) : null,
+          access_ends_with_term: recurring ? p.accessEndsWithTerm === true : false,
+        }
+      : {}),
   };
 }
 

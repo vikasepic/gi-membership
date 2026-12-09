@@ -7,6 +7,7 @@ import {
   newOfferPrice,
   priceForChoice,
   priceLabel,
+  priceRow,
   priceSummary,
   priceTerms,
   savingAgainst,
@@ -240,5 +241,45 @@ describe("a payment plan", () => {
   });
   it("starts null on a new price", () => {
     expect(newOfferPrice("x").installments).toBeNull();
+  });
+});
+
+describe("the row a price is saved as", () => {
+  const FOUNDERS = {
+    ...newOfferPrice("f"),
+    billingType: "recurring" as const,
+    interval: "month" as const,
+    installments: 12,
+    priceCents: 15000,
+    firstPaymentCents: 150000,
+    accessEndsWithTerm: true,
+  };
+
+  it("an offer's row carries the first payment and the term", () => {
+    expect(priceRow(FOUNDERS, 0, "offer")).toMatchObject({
+      installments: 12,
+      price_cents: 15000,
+      first_payment_cents: 150000,
+      access_ends_with_term: true,
+      sort_order: 0,
+    });
+  });
+
+  it("a product's row has neither column: its table does not have them", () => {
+    const row = priceRow(FOUNDERS, 0, "product");
+    expect(row).not.toHaveProperty("first_payment_cents");
+    expect(row).not.toHaveProperty("access_ends_with_term");
+    expect(row).toMatchObject({ installments: 12, price_cents: 15000 });
+  });
+
+  it("a one-off price on an offer clears both, whatever the form held", () => {
+    const oneOff = { ...FOUNDERS, billingType: "one_time" as const, interval: null };
+    expect(priceRow(oneOff, 2, "offer")).toMatchObject({
+      first_payment_cents: null,
+      access_ends_with_term: false,
+      installments: null,
+      interval: null,
+      sort_order: 2,
+    });
   });
 });

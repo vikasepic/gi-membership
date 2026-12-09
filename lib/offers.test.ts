@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { altOfferIdFor, altSaving, offerForChoice, isOfferEligible, immediateChargeCents, type Ownership } from "@/lib/offers";
+import { altOfferIdFor, altSaving, offerForChoice, isOfferEligible, immediateChargeCents, offerAtPrice, type Ownership } from "@/lib/offers";
+import { newOfferPrice } from "@/lib/offer-prices";
 
 const empty: Ownership = { productIds: new Set(), appIds: new Set(), appChannels: new Map() };
 
@@ -277,5 +278,24 @@ describe("what the second price saves", () => {
 
   it("gets the singular right", () => {
     expect(altSaving(monthly, { interval: "year", priceCents: 31900 })).toBe("1 month free");
+  });
+});
+
+describe("an offer at a price with a first payment and a term", () => {
+  it("takes both from the price, with the count and the regular amount", () => {
+    const offer = { billingType: "one_time" as const, interval: null, intervalCount: 1, trialDays: null, priceCents: 9900, compareAtCents: null };
+    const FOUNDERS = { ...newOfferPrice("f"), billingType: "recurring" as const, interval: "month" as const, installments: 12, priceCents: 15000, firstPaymentCents: 150000, accessEndsWithTerm: true };
+    expect(offerAtPrice(offer, FOUNDERS)).toMatchObject({
+      firstPaymentCents: 150000,
+      accessEndsWithTerm: true,
+      installments: 12,
+      priceCents: 15000,
+    });
+  });
+
+  it("and loses them again at an ordinary price", () => {
+    const termOffer = { billingType: "recurring" as const, interval: "month", intervalCount: 1, trialDays: null, priceCents: 15000, compareAtCents: null, installments: 12, firstPaymentCents: 150000, accessEndsWithTerm: true };
+    const monthly = { ...newOfferPrice("m"), billingType: "recurring" as const, interval: "month" as const, priceCents: 2900 };
+    expect(offerAtPrice(termOffer, monthly)).toMatchObject({ firstPaymentCents: null, accessEndsWithTerm: false, installments: null });
   });
 });

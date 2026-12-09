@@ -153,6 +153,10 @@ export function offerAtPrice<T extends PriceFields>(offer: T, price: OfferPrice 
     trialDays: price.trialDays,
     installments: price.installments,
     priceCents: price.priceCents,
+    // Cleared as well as set: an offer whose headline price is a term must
+    // not keep its first payment when a buyer picks the monthly price beside it.
+    firstPaymentCents: price.firstPaymentCents ?? null,
+    accessEndsWithTerm: price.accessEndsWithTerm === true,
     compareAtCents: price.compareAtCents,
   };
 }
@@ -164,6 +168,8 @@ type PriceFields = {
   trialDays: number | null;
   installments?: number | null;
   priceCents: number;
+  firstPaymentCents?: number | null;
+  accessEndsWithTerm?: boolean;
   compareAtCents: number | null;
 };
 

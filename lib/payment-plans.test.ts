@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isPlan, planSentence, planOutcome } from "@/lib/payment-plans";
+import { isPlan, planSentence, planOutcome, endsWithTerm } from "@/lib/payment-plans";
 
 describe("what a plan is", () => {
   it("is a recurring price with instalments, and nothing else", () => {
@@ -38,5 +38,15 @@ describe("what the end of a plan means", () => {
     expect(planOutcome(3, 4)).toBe("paid_off");
     expect(planOutcome(3, 2)).toBe("canceled");
     expect(planOutcome(3, 0)).toBe("canceled");
+  });
+});
+
+describe("which plans end access when they end", () => {
+  it("a plan told to, and nothing else", () => {
+    expect(endsWithTerm({ billingType: "recurring", installments: 12, accessEndsWithTerm: true })).toBe(true);
+    expect(endsWithTerm({ billingType: "recurring", installments: 12, accessEndsWithTerm: false })).toBe(false);
+    expect(endsWithTerm({ billingType: "recurring", installments: 12 })).toBe(false);
+    expect(endsWithTerm({ billingType: "recurring", installments: null, accessEndsWithTerm: true })).toBe(false);
+    expect(endsWithTerm({ billingType: "one_time", installments: null, accessEndsWithTerm: true })).toBe(false);
   });
 });

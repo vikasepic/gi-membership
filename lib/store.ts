@@ -61,12 +61,12 @@ export function hydrateProduct(row: unknown): Product {
  * the one nobody reads.
  */
 export const OFFER_COLUMNS =
-  "id, key, name, updated_at, ad_event_name, content_name, home_order, home_step, show_recent_buyers, grant_type, grant_product_id, grant_app_id, grant_entitlement_key, grant_channels, page_alt_offer_id, page_price_ids, bump_offer_id, bump_price_ids, upsell_offer_id, upsell_price_ids, billing_type, interval, interval_count, trial_days, price_cents, compare_at_cents, currency, headline, description, bullets, image_url, accept_label, decline_label, active, activecampaign_tag_id, activecampaign_trial_tag_id, activecampaign_cancelled_tag_id, bump_headline, bump_description, bump_banner, bump_bullets, bump_note, bump_accent, oto_template, oto_body, oto_video_url, oto_sections, oto_page, stripe_product_id_test, stripe_product_id_live, " +
+  "id, key, name, updated_at, ad_event_name, content_name, home_order, home_step, show_recent_buyers, grant_type, grant_product_id, grant_app_id, grant_entitlement_key, grant_channels, page_alt_offer_id, page_price_ids, bump_offer_id, bump_price_ids, upsell_offer_id, upsell_price_ids, billing_type, interval, interval_count, trial_days, price_cents, compare_at_cents, currency, headline, description, bullets, image_url, accept_label, decline_label, active, activecampaign_tag_id, activecampaign_trial_tag_id, activecampaign_cancelled_tag_id, activecampaign_term_ended_tag_id, bump_headline, bump_description, bump_banner, bump_bullets, bump_note, bump_accent, oto_template, oto_body, oto_video_url, oto_sections, oto_page, stripe_product_id_test, stripe_product_id_live, " +
   // The ways to pay, embedded rather than fetched one offer at a time: every
   // reader of an offer is a reader of its prices, and a second round trip per
   // offer on a storefront that lists them all is a query nobody would write on
   // purpose. camelize already recurses into nested arrays.
-  "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, compare_at_cents, sort_order, archived)";
+  "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, first_payment_cents, access_ends_with_term, compare_at_cents, sort_order, archived)";
 
 /**
  * A row from `offers` with its prices, as an Offer.
@@ -87,7 +87,16 @@ export function hydrateOffer(row: unknown): Offer {
   // this a plan bought with no explicit choice (the library's one-tap, a
   // bump) would bill as an open-ended subscription.
   const headline = prices.find((p) => !p.archived) ?? prices[0];
-  return { ...o, grantChannels: o.grantChannels ?? [], prices, installments: headline?.installments ?? null };
+  return {
+    ...o,
+    grantChannels: o.grantChannels ?? [],
+    prices,
+    installments: headline?.installments ?? null,
+    // The same mirror, for the same reason: a term bought with no explicit
+    // choice must still take its first payment and still end.
+    firstPaymentCents: headline?.firstPaymentCents ?? null,
+    accessEndsWithTerm: headline?.accessEndsWithTerm === true,
+  };
 }
 
 // Memoised per request: nearly every read in the app resolves the store first,

@@ -34,6 +34,10 @@ export const pricesField = z
             // same rule the database states.
             installments: z.coerce.number().int().min(2).max(24).nullable().default(null),
             priceCents: z.coerce.number().int().min(0),
+            // A larger first charge, and a term that ends access (0101). Offer
+            // prices only: the product editor never posts either.
+            firstPaymentCents: z.coerce.number().int().min(0).nullable().default(null),
+            accessEndsWithTerm: z.boolean().default(false),
             compareAtCents: z.coerce.number().int().min(0).nullable().default(null),
             archived: z.boolean().default(false),
           })
@@ -45,6 +49,25 @@ export const pricesField = z
           })
           .refine((p) => p.billingType !== "one_time" || p.trialDays === null, {
             message: "A one-off purchase has nothing to trial",
+          })
+          .refine((p) => p.firstPaymentCents === null || p.billingType === "recurring", {
+            message: "A first payment belongs to a recurring price",
+          })
+          .refine((p) => p.firstPaymentCents === null || p.firstPaymentCents > p.priceCents, {
+            message: "A first payment has to be larger than the payments that follow it",
+          })
+          .refine((p) => !p.accessEndsWithTerm || p.installments !== null, {
+            message: "Access can only end with a term when there is a number of payments",
+          })
+          // The next two are the editor's alone; the database does not state
+          // them. Without a count no screen can describe "$1,500 today, then
+          // $150 a month" with no end, and a first payment beside "free for N
+          // days" would show $0 on the button while the first payment billed.
+          .refine((p) => p.firstPaymentCents === null || p.installments !== null, {
+            message: "A first payment needs a number of payments",
+          })
+          .refine((p) => p.firstPaymentCents === null || !p.trialDays, {
+            message: "A price with a first payment cannot also have free days",
           })
           .refine((p) => p.compareAtCents === null || p.compareAtCents >= p.priceCents, {
             message: "A was-price below the price reads as a markup",

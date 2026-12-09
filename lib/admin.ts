@@ -5,7 +5,7 @@ import { camelize } from "@/lib/case";
 import { getStoreId, hydrateOffer, hydrateProduct, OFFER_COLUMNS, PRODUCT_COLUMNS } from "@/lib/store";
 import { backfillStripeProduct } from "@/lib/stripe-catalog";
 import { money } from "@/lib/money";
-import { sortPrices, type OfferPrice } from "@/lib/offer-prices";
+import { priceRow, sortPrices, type OfferPrice } from "@/lib/offer-prices";
 import type {
   Product,
   ProductStatus,
@@ -115,7 +115,7 @@ export async function listOfferOptions(includeDrafts = false): Promise<OfferOpti
       // offer's prices", and a second query per offer in a dropdown of twelve
       // is a round trip nobody would write on purpose.
       "id, name, grant_type, grant_app_id, grant_entitlement_key, price_cents, currency, interval, trial_days, billing_type, active, " +
-        "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, compare_at_cents, sort_order, archived)",
+        "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, first_payment_cents, access_ends_with_term, compare_at_cents, sort_order, archived)",
     )
     .eq("store_id", await getStoreId());
   const { data, error } = await (includeDrafts ? q : q.eq("active", true)).order("created_at", {
@@ -471,10 +471,18 @@ export async function savePrices(
 
   const { data: existingRows, error: readErr } = await db
     .from(TABLE[owner])
-    .select("id, billing_type, interval, interval_count, trial_days, installments, price_cents")
+    // The first payment and the term are offer columns (0101); asking a
+    // product's table for them is an error, not a null.
+    .select(
+      "id, billing_type, interval, interval_count, trial_days, installments, price_cents" +
+        (owner === "offer" ? ", first_payment_cents, access_ends_with_term" : ""),
+    )
     .eq(OWNER_COL[owner], ownerId);
   if (readErr) throw new Error(`savePrices: ${readErr.message}`);
-  const existing = new Map((existingRows ?? []).map((r) => [r.id as string, r]));
+  // Cast: a select built from two strings is not one supabase-js can type.
+  const existing = new Map(
+    ((existingRows ?? []) as unknown as Record<string, unknown>[]).map((r) => [r.id as string, r]),
+  );
   const usage = await priceUsage(ownerId, owner);
 
   const keep = new Set(prices.map((p) => p.id));
@@ -490,19 +498,7 @@ export async function savePrices(
   }
 
   for (const [i, p] of prices.entries()) {
-    const row = {
-      [OWNER_COL[owner]]: ownerId,
-      label: p.label.trim() || null,
-      billing_type: p.billingType,
-      interval: p.billingType === "recurring" ? p.interval : null,
-      interval_count: Math.max(1, Math.round(p.intervalCount || 1)),
-      trial_days: p.billingType === "recurring" ? p.trialDays : null,
-      installments: p.billingType === "recurring" ? p.installments : null,
-      price_cents: p.priceCents,
-      compare_at_cents: p.compareAtCents,
-      sort_order: i,
-      archived: p.archived,
-    };
+    const row = { [OWNER_COL[owner]]: ownerId, ...priceRow(p, i, owner) } as Record<string, unknown>;
     const was = existing.get(p.id);
     if (was) {
       const moved =
@@ -511,7 +507,11 @@ export async function savePrices(
         was.interval !== row.interval ||
         was.interval_count !== row.interval_count ||
         was.trial_days !== row.trial_days ||
-        was.installments !== row.installments;
+        was.installments !== row.installments ||
+        // Offers only; on a product both sides are undefined and equal.
+        was.first_payment_cents !== row.first_payment_cents ||
+        (owner === "offer" &&
+          Boolean(was.access_ends_with_term) !== Boolean(row.access_ends_with_term));
       if (moved && (usage[p.id] ?? 0) > 0) {
         throw new Error(
           `${usage[p.id]} ${usage[p.id] === 1 ? "person is" : "people are"} on ${money(was.price_cents as number)} — its terms cannot change. Add a new way to pay and hide this one.`,

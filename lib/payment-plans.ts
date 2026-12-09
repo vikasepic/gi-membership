@@ -11,6 +11,19 @@ export function isPlan(p: { billingType: string; installments?: number | null })
   return p.billingType === "recurring" && typeof p.installments === "number" && p.installments >= 2;
 }
 
+/**
+ * A plan that takes access away when it ends: a fixed term. Founders 2027 is
+ * twelve payments and twelve months of access. A plan without the flag is the
+ * older kind, where the last payment makes it the buyer's to keep.
+ */
+export function endsWithTerm(p: {
+  billingType: string;
+  installments?: number | null;
+  accessEndsWithTerm?: boolean | null;
+}): boolean {
+  return isPlan(p) && p.accessEndsWithTerm === true;
+}
+
 /** "monthly" and "every month", or null and "every 2 months" when there is no one word for it. */
 export function cadenceWords(p: { interval: string | null; intervalCount: number }): {
   adverb: string | null;

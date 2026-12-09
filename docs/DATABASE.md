@@ -1520,6 +1520,35 @@ flag themselves. Apply it before the image that reads it: the proxy selects the
 column on every `/admin` request. Spec:
 `docs/superpowers/specs/2026-11-18-journeys-and-read-only-login-design.md`.
 
+### A first payment and a fixed term
+
+Migration 0101 (9 Dec 2026). On `offer_prices` only:
+
+- `first_payment_cents integer`: what the first charge is, in place of
+  `price_cents`. CHECK `offer_prices_first_payment`: null, or the price is
+  recurring and the first payment is larger than `price_cents`. The difference
+  is billed as a one-off line on the subscription's first invoice.
+- `access_ends_with_term boolean not null default false`: when the last
+  period of the `installments` ends, access ends. CHECK
+  `offer_prices_term_needs_count`: false, or `installments` is set. A plan
+  without it keeps access when it is paid off (0085).
+
+`product_prices` has neither: a product can sell a recurring price, but these
+settings are not offered there, and `priceRow` sends neither key to it.
+
+`offers.activecampaign_term_ended_tag_id text`: the tag applied when a term
+runs its course with every payment in. The Cancelled tag is not applied.
+
+On `subscriptions`: `access_ends_with_term boolean not null default false`,
+copied from the Stripe subscription's `term` metadata by
+`subscriptionRowFrom`, so a screen can tell a running term from a running
+plan; and `ended_reason text`, `'term'` when `markTermEnded` ended it.
+
+Apply it before the image that reads it: `OFFER_COLUMNS` (`lib/store.ts`)
+selects the two price columns and the tag on every read of an offer, so on a
+database without them every offer page, checkout and library fails. Spec:
+`docs/superpowers/specs/2026-12-09-fixed-term-price-design.md`.
+
 ---
 
 ## Appendix: the raw DDL
