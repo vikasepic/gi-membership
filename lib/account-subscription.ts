@@ -2,6 +2,7 @@ import { subView } from "@/lib/member-money";
 import { dateWithYear, shortDate } from "@/lib/dates";
 import { money } from "@/lib/money";
 import type { SubscriptionRow } from "@/lib/subscriptions";
+import { termLength } from "@/lib/payment-plans";
 
 /**
  * What a member reads about one of their subscriptions on the account page.
@@ -36,6 +37,14 @@ export function memberSubscriptionLine(s: SubscriptionRow, now = new Date()): Me
     case "paying":
       // A payment plan says how far along it is. It used to read "Cancelled,
       // access until" here, from the end date Stripe gives every plan.
+      // A fixed term says the same, and the day access ends. Not "Payment
+      // plan": nothing is theirs to keep when the payments stop.
+      if (s.installments && v.accessEndsAt) {
+        const { count, unit } = termLength({ installments: s.installments, interval: s.interval, intervalCount: s.intervalCount });
+        const paid = `${s.paidInvoices} of ${s.installments} paid`;
+        const next = v.nextChargeAt ? `, next payment ${on(v.nextChargeAt)}${amount}` : "";
+        return { state: `${count}-${unit} access`, detail: `${paid}${next}. Access until ${on(v.accessEndsAt)}`, tone: "ok" };
+      }
       if (s.installments) {
         const paid = `${s.paidInvoices} of ${s.installments} paid`;
         return { state: "Payment plan", detail: v.nextChargeAt ? `${paid}, next payment ${on(v.nextChargeAt)}${amount}` : paid, tone: "ok" };
@@ -43,6 +52,12 @@ export function memberSubscriptionLine(s: SubscriptionRow, now = new Date()): Me
       return { state: "Active", detail: v.nextChargeAt ? `renews ${on(v.nextChargeAt)}${amount}` : null, tone: "ok" };
     case "paid off":
       return { state: "Paid in full", detail: `${s.installments} payments, yours to keep`, tone: "ok" };
+    case "term ended": {
+      // The term ran out. Nobody cancelled and nothing was kept, so it says
+      // only when.
+      const when = on(v.accessEndsAt ?? s.endedAt);
+      return { state: when ? `Ended ${when}` : "Ended", detail: null, tone: "ended" };
+    }
     case "free access":
       return { state: "Active", detail: "free, nothing to pay", tone: "ok" };
     case "past due":

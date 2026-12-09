@@ -42,6 +42,13 @@ export type SubscriptionRow = {
   endedAt: string | null;
   /** A payment plan's own end: after the last instalment's period. Null for anything else. */
   planEndsAt?: string | null;
+  /**
+   * A fixed term (0101): when `planEndsAt` arrives, access ends. Without it a
+   * plan keeps what it bought. Optional so older fixtures still type-check.
+   */
+  accessEndsWithTerm?: boolean;
+  /** "term": it ended because the term ran out with every payment in. Written by markTermEnded. */
+  endedReason?: "term" | null;
   paidInvoices: number;
   paidTotalCents: number;
   firstPaidAt: string | null;
@@ -68,6 +75,7 @@ export type SubscriptionInsert = {
   interval: string | null;
   interval_count: number | null;
   installments: number | null;
+  access_ends_with_term: boolean;
   trial_start: string | null;
   trial_end: string | null;
   current_period_start: string | null;
@@ -133,6 +141,10 @@ export function subscriptionRowFrom(
     interval: price?.recurring?.interval ?? null,
     interval_count: price?.recurring?.interval_count ?? null,
     installments: installments >= 2 ? installments : null,
+    // The mark the checkout left on the subscription (fulfilOffer). Not
+    // `ended_reason`: that is markTermEnded's alone, and leaving it out of
+    // this row is what stops a later sync from wiping it.
+    access_ends_with_term: sub.metadata?.term === "ends",
     trial_start: at(sub.trial_start),
     trial_end: at(sub.trial_end),
     current_period_start: at(item?.current_period_start ?? legacy.current_period_start),
@@ -363,7 +375,10 @@ export function rowOf(r: Record<string, unknown>): SubscriptionRow {
     cancelAtPeriodEnd: Boolean(r.cancel_at_period_end),
     paidInvoices: (r.paid_invoices as number) ?? 0,
   };
-  const ownEnd = planRunsItsCourse(plan) || planPaidOff(plan);
+  // A fixed term that ended is the plan's own end as well, and stays so even
+  // if the paid count is somehow short of the record: markTermEnded only
+  // writes the reason after counting the invoices.
+  const ownEnd = planRunsItsCourse(plan) || planPaidOff(plan) || r.ended_reason === "term";
   return {
     id: r.id as string,
     stripeSubscriptionId: r.stripe_subscription_id as string,
@@ -386,6 +401,8 @@ export function rowOf(r: Record<string, unknown>): SubscriptionRow {
     canceledAt: ownEnd ? null : ((r.canceled_at as string) ?? null),
     endedAt: (r.ended_at as string) ?? null,
     planEndsAt: ownEnd ? ((r.cancel_at as string) ?? (r.ended_at as string) ?? null) : null,
+    accessEndsWithTerm: r.access_ends_with_term === true,
+    endedReason: r.ended_reason === "term" ? "term" : null,
     paidInvoices: (r.paid_invoices as number) ?? 0,
     paidTotalCents: (r.paid_total_cents as number) ?? 0,
     firstPaidAt: (r.first_paid_at as string) ?? null,

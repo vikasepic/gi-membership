@@ -293,6 +293,29 @@ describe("expected charges", () => {
     expect(expectedCharges(r, NOW, day(120))).toHaveLength(1);
   });
 
+  it("a fixed term at its first payment expects the eleven that follow, each at the regular amount", () => {
+    // Founders 2027: the $1,500 is in; what is still to come is 11 x $150.
+    const r = one({ installments: 12, accessEndsWithTerm: true, paidInvoices: 1, paidTotalCents: 150000, amountCents: 15000, nextChargeCents: 15000 });
+    const charges = expectedCharges(r, NOW, day(800));
+    expect(charges).toHaveLength(11);
+    expect(charges.every((c) => c.cents === 15000)).toBe(true);
+  });
+});
+
+describe("a fixed term on the Subscriptions list", () => {
+  it("running, it is active and paying like any other", () => {
+    const r = one({ installments: 12, accessEndsWithTerm: true, paidInvoices: 1, amountCents: 15000 });
+    expect(r.state).toBe("paying");
+    expect(r.chip).toBe("active");
+  });
+
+  it("finished, it is filed under Ended and says 'term ended', never cancelled or paid off", () => {
+    const r = one({ installments: 12, accessEndsWithTerm: true, status: "canceled", paidInvoices: 12, endedReason: "term", endedAt: at(-3) });
+    expect(r.state).toBe("term ended");
+    expect(r.chip).toBe("ended");
+    expect(r.endedAt).toBe(at(-3));
+  });
+
   it("a zero billing interval cannot loop for ever", () => {
     expect(expectedCharges(one({ intervalCount: 0 }), NOW, day(90)).length).toBeLessThanOrEqual(4);
   });

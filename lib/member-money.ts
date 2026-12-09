@@ -1,4 +1,5 @@
 import { planPaidOff } from "@/lib/payment-plans";
+import { dateWithYear } from "@/lib/dates";
 import type { MoneyData, OrderRowLite } from "@/lib/money-data";
 import type { SubscriptionRow } from "@/lib/subscriptions";
 import type { Labels } from "@/lib/attribution";
@@ -20,7 +21,18 @@ export type SubView = {
   stripeSubscriptionId: string;
   name: string;
   offerId: string | null;
-  state: "on trial" | "paying" | "free access" | "cancelling" | "past due" | "trial cancelled" | "trial ended" | "cancelled" | "paid off";
+  state:
+    | "on trial"
+    | "paying"
+    | "free access"
+    | "cancelling"
+    | "past due"
+    | "trial cancelled"
+    | "trial ended"
+    | "cancelled"
+    | "paid off"
+    /** A fixed term that ran its course. Not a cancellation, and nothing kept. */
+    | "term ended";
   amountCents: number;
   currency: string;
   interval: string | null;
@@ -35,11 +47,25 @@ export type SubView = {
   nextChargeNote: string | null;
   cancelsAt: string | null;
   canceledAt: string | null;
+  /** A fixed term: the day access ends, or ended. Null for anything else. */
+  accessEndsAt?: string | null;
   paidInvoices: number;
   paidTotalCents: number;
   firstPaidAt: string | null;
   lastPaidAt: string | null;
 };
+
+/**
+ * What happens when the payments stop, in a few words for the member page.
+ * Null for an ordinary subscription, where nothing does: it renews.
+ */
+export function afterThat(s: SubView): string | null {
+  if (!s.installments) return null;
+  if (s.accessEndsAt) {
+    return `${s.state === "term ended" ? "access ended" : "access ends"} ${dateWithYear(s.accessEndsAt)}`;
+  }
+  return s.state === "paid off" ? "paid in full, keeps access" : "keeps access; nothing to cancel";
+}
 
 export type NextEvent = { what: "trial ends" | "renews" | "next payment" | "cancels"; at: string; name: string; amountCents?: number | null; currency?: string };
 
@@ -132,7 +158,15 @@ export function subView(s: SubscriptionRow, name: string): SubView {
   // buyer keeps what they bought (markPlanPaidOff), so it is neither paying
   // nor cancelled. A plan still running reaches this function with no cancel
   // dates at all (rowOf), and falls through to "paying" like any other.
-  if (planPaidOff(s)) state = "paid off";
+  //
+  // A fixed term is the exception to "paid off": with every payment in it is
+  // still running out its last period ("paying", nothing more to charge), and
+  // when it ends nothing is kept. It has ended when markTermEnded said so, or
+  // (in the moment before that webhook lands) when every payment is in and
+  // Stripe no longer has it open.
+  const term = s.accessEndsWithTerm === true;
+  if (term && (s.endedReason === "term" || (planPaidOff(s) && !live))) state = "term ended";
+  else if (planPaidOff(s) && !term) state = "paid off";
   else if (trialing && !ending) state = "on trial";
   else if (s.status === "past_due") state = "past due";
   else if (ending) state = trialing ? "trial cancelled" : "cancelling";
@@ -146,8 +180,14 @@ export function subView(s: SubscriptionRow, name: string): SubView {
   else if (!paid) state = "trial ended";
   else state = "cancelled";
   const cancelsAt = ending ? (s.cancelAt ?? s.currentPeriodEnd) : null;
+  // A term in its last paid month is "paying" with nothing left to charge.
+  const allIn = term && planPaidOff(s);
   const nextChargeAt =
-    state === "on trial" ? s.trialEnd : state === "paying" || state === "past due" ? s.currentPeriodEnd : null;
+    state === "on trial"
+      ? s.trialEnd
+      : (state === "paying" || state === "past due") && !allIn
+        ? s.currentPeriodEnd
+        : null;
   return {
     stripeSubscriptionId: s.stripeSubscriptionId,
     name,
@@ -165,6 +205,7 @@ export function subView(s: SubscriptionRow, name: string): SubView {
     nextChargeNote: nextChargeAt ? s.nextChargeNote : null,
     cancelsAt,
     canceledAt: s.canceledAt,
+    accessEndsAt: term ? (s.planEndsAt ?? s.endedAt ?? null) : null,
     paidInvoices: s.paidInvoices,
     paidTotalCents: s.paidTotalCents,
     firstPaidAt: s.firstPaidAt,

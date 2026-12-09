@@ -8,7 +8,7 @@ import { shortDateTime } from "@/lib/dates";
 import { loadMoneyData } from "@/lib/money-data";
 import { coursesForUser } from "@/lib/courses";
 import { progressForCourses, lastLessonFor, lastSignInForAll } from "@/lib/learning";
-import { deriveMembers } from "@/lib/member-money";
+import { afterThat, deriveMembers } from "@/lib/member-money";
 import { deriveLedger } from "@/lib/ledger";
 import { money } from "@/lib/money";
 import { cancelSubscriptionAction, extendTrialAction, revokeAccessAction, toggleAdminAction, toggleRecentBuyersHiddenAction, toggleViewerAction, viewAsMemberAction } from "@/app/admin/members/actions";
@@ -141,7 +141,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     {/* A plan is a purchase paid in parts. Stripe gives it an end
                         date, which read here as "Cancels" and "Cancelled" on the
                         day it was sold; what happens at the end is this. */}
-                    {s.installments && <><dt className="text-muted">After that</dt><dd>{s.state === "paid off" ? "paid in full, keeps access" : "keeps access; nothing to cancel"}</dd></>}
+                    {afterThat(s) && <><dt className="text-muted">After that</dt><dd>{afterThat(s)}</dd></>}
                   </dl>
                   {canEdit && s.state === "on trial" && (
                     <form action={extendTrialAction} className="mt-2 flex flex-wrap items-center gap-2">
