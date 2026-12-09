@@ -89,7 +89,7 @@ member's account page lists "Founders 2027: access until 20 Dec 2027".
 against the database; the save and the loader; the grant writing and clearing
 the date, on insert and revive; `endDatedAccess` ending what is due, leaving
 what is not, tagging term-ended and never Cancelled, and doing nothing the
-second time; the cron route's secret and dry run; each sentence, and that an
+second time; the sweep running it, behind its secret, and carrying on when it fails; each sentence, and that an
 ordinary one-time price still reads as it does today.
 
 ## Order of work
@@ -98,3 +98,26 @@ ordinary one-time price still reads as it does today.
 4. The end job and its route. 5. Words and the two pages. 6. Full suite both
 ways, review, then the same staged release: migration to production first,
 then the push, with checks between.
+
+## After the review (9 Dec 2026)
+
+Fixed: an admin grant of a product whose row is cancelled or dated now makes
+it active with no end date (it was a silent no-op); the sweep's write
+re-asks what is due and works only from what it changed; a failure in it no
+longer holds back the emails that share its sweep.
+
+Known and left, each with its cost:
+
+- **A dated price placed as an order bump** takes its months from the bump
+  offer's headline price, not the price the host placed (the bump paths pass
+  the headline offer; true of every price field, older than this change). Do
+  not place a dated price as a bump until that is fixed. Cost: wrong length
+  of access for such a bump. No offer does this today.
+- **Buying the product directly after its dated access ended** charges and
+  leaves the row cancelled (`finalizeOrder` ignores the one-row-per-product
+  conflict). Older than this change and already raised as its own task; it
+  must be fixed before the first dated access can end, in December 2027.
+- The end date counts from the moment access is granted, not from the
+  payment; a grant retried hours later ends that much later.
+- Access continues until the next sweep after its end date: up to five
+  minutes, or for as long as the sweep is down.

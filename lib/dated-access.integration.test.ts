@@ -20,7 +20,7 @@ import { getOffer, getStoreId } from "@/lib/store";
 import { grantOfferOwnership, ownershipFor } from "@/lib/checkout";
 import { offerAtPrice } from "@/lib/offers";
 import { endDatedAccess } from "@/lib/dated-access";
-import { accessForMember } from "@/lib/members";
+import { accessForMember, grantProduct } from "@/lib/members";
 import type { Offer } from "@/lib/types";
 
 /**
@@ -147,6 +147,43 @@ describe.skipIf(!canRun)("dated access (0102)", () => {
     const [row] = await rows(userId);
     expect(row.status).toBe("active");
     expect(new Date(row.access_ends_at as string).getTime()).toBeGreaterThan(Date.now() + 300 * 86_400_000);
+  });
+
+  it("an admin granting it again after the months ran out gives it back, with no end date", async () => {
+    // Found in review: the grant hit the one-row-per-product rule, treated the
+    // cancelled row as "already owns it", and did nothing.
+    const admin = await member("admin1");
+    const userId = await member("h");
+    const { error } = await db().from("ownership").insert({
+      store_id: storeId, user_id: userId, product_id: productId, offer_id: offerId, source: "grant",
+      status: "canceled", access_ends_at: "2025-01-01T00:00:00Z",
+    });
+    if (error) throw new Error(error.message);
+    expect((await ownershipFor(userId)).productIds.has(productId)).toBe(false);
+    expect(await grantProduct({ userId, productId, grantedBy: admin })).toEqual({ ok: true });
+    expect(await rows(userId)).toEqual([expect.objectContaining({ status: "active", access_ends_at: null })]);
+    expect((await ownershipFor(userId)).productIds.has(productId)).toBe(true);
+  });
+
+  it("an admin comp for someone on a running term makes it theirs: the sweep no longer ends it", async () => {
+    const admin = await member("admin2");
+    const userId = await member("i");
+    await grantOfferOwnership(storeId, userId, full, "grant", null);
+    expect((await rows(userId))[0].access_ends_at).not.toBeNull();
+    expect(await grantProduct({ userId, productId, grantedBy: admin })).toEqual({ ok: true });
+    expect((await rows(userId))[0].access_ends_at).toBeNull();
+    await endDatedAccess(new Date("2031-01-01T00:00:00Z"));
+    expect((await rows(userId))[0].status).toBe("active");
+  });
+
+  it("an admin grant to someone who simply owns it changes nothing about their row", async () => {
+    const admin = await member("admin3");
+    const userId = await member("j");
+    await grantOfferOwnership(storeId, userId, kept, "grant", null);
+    const before = (await db().from("ownership").select("source, granted_by, offer_id, status").eq("user_id", userId).single()).data;
+    expect(await grantProduct({ userId, productId, grantedBy: admin })).toEqual({ ok: true });
+    const after = (await db().from("ownership").select("source, granted_by, offer_id, status").eq("user_id", userId).single()).data;
+    expect(after).toEqual(before);
   });
 
   it("ends what is due, leaves what is not, tags the end and never says cancelled", async () => {

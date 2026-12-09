@@ -39,3 +39,14 @@ it("ends nobody's access for a caller without the secret", async () => {
   expect(res.status).toBe(401);
   expect(endDated).not.toHaveBeenCalled();
 });
+
+it("a failure ending dated access does not stop the emails that come after it in the same sweep", async () => {
+  // Found in review: this sweep is also how welcome emails and sequences go
+  // out. A new step must not be able to take the old ones down with it.
+  vi.stubEnv("CRON_SECRET", "test-secret");
+  due.mockClear();
+  endDated.mockRejectedValueOnce(new Error("database unreachable"));
+  const res = await POST(new Request("http://localhost/api/cron/retry", { method: "POST", headers: { authorization: "Bearer test-secret" } }));
+  expect(due).toHaveBeenCalledTimes(1);
+  expect(await res.json()).toMatchObject({ ok: true, datedAccessEnded: 0, sequenceSent: 2 });
+});

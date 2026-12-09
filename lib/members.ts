@@ -249,8 +249,31 @@ export async function grantProduct(args: {
     status: "active",
     granted_by: args.grantedBy,
   });
-  // 23505 = they already own it, which is the desired end state anyway.
+  // 23505 = a row for this product already exists. Usually they own it, which
+  // is the desired end state. Two cases are not that, and both were silent
+  // no-ops: the row is cancelled (refunded, revoked, or a set number of
+  // months that ran out), so they do NOT have it; or it is access that ends
+  // on a date (0102), and a comp is not meant to run out. Either way the
+  // admin's grant makes it theirs: active, with no end date and no dead
+  // subscription behind it. A row that is simply owned is left exactly as it is.
   if (error && error.code !== "23505") return { ok: false, error: error.message };
+  if (error) {
+    const { error: reviveErr } = await db
+      .from("ownership")
+      .update({
+        status: "active",
+        access_ends_at: null,
+        stripe_subscription_id: null,
+        source: "grant",
+        granted_by: args.grantedBy,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("store_id", storeId)
+      .eq("user_id", args.userId)
+      .eq("product_id", args.productId)
+      .or("status.eq.canceled,access_ends_at.not.is.null");
+    if (reviveErr) return { ok: false, error: reviveErr.message };
+  }
   await tagAccessGranted({ userId: args.userId, productId: args.productId, status: "active" });
   return { ok: true };
 }

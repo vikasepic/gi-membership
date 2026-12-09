@@ -45,12 +45,23 @@ export async function endDatedAccess(now: Date = new Date()): Promise<{ ended: n
   const rows = due ?? [];
   if (rows.length === 0) return { ended: 0 };
 
-  const ids = rows.map((r) => r.id as string);
-  const { error: writeErr } = await db.from("ownership").update({ status: "canceled" }).in("id", ids);
+  // The write asks the same question as the read, and works only from what it
+  // changed: a row bought again (a fresh date) or refunded between the two is
+  // not this sweep's to end, and is neither pushed nor tagged.
+  const { data: ended, error: writeErr } = await db
+    .from("ownership")
+    .update({ status: "canceled" })
+    .in("id", rows.map((r) => r.id as string))
+    .lte("access_ends_at", now.toISOString())
+    .neq("status", "canceled")
+    .select("id");
   if (writeErr) throw new Error(`endDatedAccess: ${writeErr.message}`);
-  await pushOwnershipStateToApps(ids);
+  const done = new Set((ended ?? []).map((r) => r.id as string));
+  if (done.size === 0) return { ended: 0 };
+  await pushOwnershipStateToApps([...done]);
 
   for (const row of rows) {
+    if (!done.has(row.id as string)) continue;
     if (!row.offer_id) continue;
     try {
       await tagLifecycle({ userId: row.user_id as string, offerIds: [row.offer_id as string], status: "term_ended" });
@@ -58,5 +69,5 @@ export async function endDatedAccess(now: Date = new Date()): Promise<{ ended: n
       console.error("[endDatedAccess] tags failed:", e);
     }
   }
-  return { ended: rows.length };
+  return { ended: done.size };
 }

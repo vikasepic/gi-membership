@@ -37,7 +37,15 @@ export async function POST(request: Request) {
     // end what is due today. Here rather than on a job of its own because
     // this sweep is already scheduled, and the first of these falls due a
     // year after it was sold: long enough for a new schedule to be forgotten.
-    const dated = await endDatedAccess();
+    // In its own try: the welcome emails and sequences below go out on this
+    // same sweep, and a fault here must not hold them back. It is tried again
+    // in five minutes either way.
+    let dated = { ended: 0 };
+    try {
+      dated = await endDatedAccess();
+    } catch (e) {
+      console.error("[retry] ending dated access failed:", e);
+    }
     // The buyers who closed the tab on the upsell and never reached the
     // thank-you page. They have paid, they own what they bought, and nothing
     // has told them so — without this they simply never get the email.
