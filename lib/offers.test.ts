@@ -299,3 +299,19 @@ describe("an offer at a price with a first payment and a term", () => {
     expect(offerAtPrice(termOffer, monthly)).toMatchObject({ firstPaymentCents: null, accessEndsWithTerm: false, installments: null });
   });
 });
+
+describe("what is charged today, by price shape", () => {
+  const rec = { billingType: "recurring" as const, trialDays: null };
+  it.each([
+    ["a one-off of $47", { billingType: "one_time" as const, priceCents: 4700, trialDays: null }, 4700],
+    ["a monthly $29", { ...rec, priceCents: 2900 }, 2900],
+    ["a monthly $29 with 7 free days", { ...rec, priceCents: 2900, trialDays: 7 }, 0],
+    ["a plan of 3 x $900", { ...rec, priceCents: 90000, installments: 3 }, 90000],
+    ["Founders: $1,500 first, then $150", { ...rec, priceCents: 15000, installments: 12, firstPaymentCents: 150000 }, 150000],
+    ["$1,650 first, then $150", { ...rec, priceCents: 15000, installments: 12, firstPaymentCents: 165000 }, 165000],
+    // The editor refuses this pair; if it ever arrives, a trial still charges nothing today.
+    ["a first payment with 7 free days", { ...rec, priceCents: 15000, installments: 12, firstPaymentCents: 150000, trialDays: 7 }, 0],
+  ])("%s", (_what, offer, cents) => {
+    expect(immediateChargeCents(offer)).toBe(cents);
+  });
+});

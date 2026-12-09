@@ -167,6 +167,10 @@ function Inner({
   // should not be stuck with it either.
   const [pick, setPick] = useState<number>(startingPick(prices, chosen));
   const picked = pick >= 0 ? (prices[pick] ?? null) : null;
+  // No code on a price with a first payment: the server refuses one
+  // (lib/offer-checkout.ts), so the field is not offered. With nothing picked
+  // the price in play is the headline, the first one.
+  const codesAllowed = (picked ?? prices[0])?.firstPaymentCents == null;
   // "none" until they tick it. An index once they have — the same shape the
   // price switch posts, because the server reads both as positions in a list
   // it rebuilt rather than as anything the browser named.
@@ -227,6 +231,16 @@ function Inner({
    */
   function choosePrice(i: number) {
     setPick(i);
+    // A price with a first payment takes no code at all (the server refuses
+    // one), so a code already applied is dropped, not re-priced: there is no
+    // field left on screen to explain a refusal in.
+    if (prices[i]?.firstPaymentCents != null) {
+      setCoupon(null);
+      setCouponInput("");
+      setCouponError(null);
+      setCouponOpen(false);
+      return;
+    }
     if (coupon) void applyCoupon(i);
   }
 
@@ -531,7 +545,8 @@ function Inner({
     notePaymentInfo,
     termsUrl,
     earningsUrl,
-    design,
+    // The redesign's code slot reads this switch (components/checkout/slots.tsx).
+    design: codesAllowed ? design : ({ ...design, showDiscountCode: false } as CheckoutDesign),
   };
 
   if (skin === "v2") {
@@ -668,7 +683,7 @@ function Inner({
         {/* Folded away until asked for, the same as the product checkout. An
             always-open field on a confirmation page is an empty box asking a
             question most buyers cannot answer. */}
-        {couponOpen || coupon || couponError ? (
+        {!codesAllowed ? null : couponOpen || coupon || couponError ? (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-1 rounded-xl border border-border bg-surface pr-1 transition-colors focus-within:border-primary">
               <input

@@ -28,6 +28,16 @@ import type { Offer } from "@/lib/types";
 // trial and bills on its own schedule. Same rule as everywhere else in the
 // money path — a one-time charge and a trial are never one charge.
 
+/**
+ * No coupon code on a price with a first payment (0101).
+ *
+ * A code carrying free days replaces the price's trial, so the button would
+ * say $0 while the first payment still billed; and nothing has established
+ * that a code's discount survives the schedule rewriting the subscription's
+ * phases. Until one of those is settled, the pair is refused.
+ */
+const NO_CODES_ON_FIRST_PAYMENT = "Codes can’t be used with this price.";
+
 export type StartResult =
   | {
       ok: true;
@@ -108,6 +118,7 @@ export async function previewOfferCoupon(args: {
     return { ok: false, error: "That option is no longer available." };
   }
   const offer = price ? offerAtPrice(raw, price) : raw;
+  if (offer.firstPaymentCents != null) return { ok: false, error: NO_CODES_ON_FIRST_PAYMENT };
   const res = await resolveCoupon(
     args.code,
     couponSubtotal(offer, immediateChargeCents(offer)),
@@ -203,6 +214,12 @@ export async function startOfferCheckout(args: {
   }
   // The offer as this checkout is actually selling it, before any coupon.
   const priced = chosenPrice ? offerAtPrice(offer, chosenPrice) : offer;
+
+  // Before anything is asked of Stripe. The checkout hides the code field for
+  // such a price; this is the rule itself.
+  if (args.couponCode?.trim() && priced.firstPaymentCents != null) {
+    return { ok: false, error: NO_CODES_ON_FIRST_PAYMENT };
+  }
 
   // Shown a trial they have already had. Refused before a card is saved, in
   // the product checkout's words for the same case: being shown "free" and

@@ -283,3 +283,18 @@ describe("the row a price is saved as", () => {
     });
   });
 });
+
+describe("what a price charges today, by shape", () => {
+  const rec = { ...newOfferPrice("r"), billingType: "recurring" as const, interval: "month" as const };
+  it.each([
+    ["a one-off of $47", { ...newOfferPrice("o"), priceCents: 4700 }, 4700],
+    ["a monthly $29", { ...rec, priceCents: 2900 }, 2900],
+    ["a monthly $29 with 7 free days", { ...rec, priceCents: 2900, trialDays: 7 }, 0],
+    ["a plan of 3 x $900", { ...rec, priceCents: 90000, installments: 3 }, 90000],
+    ["Founders: $1,500 first, then $150", { ...rec, priceCents: 15000, installments: 12, firstPaymentCents: 150000 }, 150000],
+    ["$1,650 first, then $150", { ...rec, priceCents: 15000, installments: 12, firstPaymentCents: 165000 }, 165000],
+    ["a first payment with 7 free days", { ...rec, priceCents: 15000, installments: 12, firstPaymentCents: 150000, trialDays: 7 }, 0],
+  ])("%s", (_what, price, cents) => {
+    expect(chargeNowCents(price)).toBe(cents);
+  });
+});

@@ -106,15 +106,17 @@ export function offerWithCouponTrial<T extends { trialDays: number | null }>(
 // What fulfilling this offer charges the saved card RIGHT NOW. A trial
 // subscription is $0 today (charged after the trial) — one-time + trial can
 // never be a single charge. A recurring offer without a trial bills its first
-// period immediately.
+// period immediately, and that first charge is the first payment when the
+// price names one (0101): "$1,500 today, then 11 payments of $150".
 export function immediateChargeCents(offer: {
   billingType: "one_time" | "recurring";
   priceCents: number;
   trialDays: number | null;
+  firstPaymentCents?: number | null;
 }): number {
   if (offer.billingType === "one_time") return offer.priceCents;
   if (offer.trialDays && offer.trialDays > 0) return 0;
-  return offer.priceCents;
+  return offer.firstPaymentCents ?? offer.priceCents;
 }
 
 /**

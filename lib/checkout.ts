@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getStoreId, getStoreName, getProductBySlug, getProductById, getOffer } from "@/lib/store";
 import { shouldShowOffer, immediateChargeCents, offerAtPrice, offerForChoice, offerWithCouponTrial, type Ownership } from "@/lib/offers";
-import { isPlan } from "@/lib/payment-plans";
+import { endsWithTerm, isPlan } from "@/lib/payment-plans";
 import { scheduleInstalments } from "@/lib/payment-plans-stripe";
 import { priceForChoice, shownPrices, type OfferPrice } from "@/lib/offer-prices";
 import type { BumpChoice } from "@/lib/bump";
@@ -882,6 +882,14 @@ export async function fulfilOffer(args: {
 
   if (offer.billingType === "recurring") {
     const productId = await ensureStripeProduct(offer);
+    // A first payment larger than the rest (0101). The subscription's item
+    // stays the regular amount, so every later invoice is the regular amount;
+    // what the first charge has over it is added to the first invoice alone.
+    // Taken from the button's own function, so the first invoice is the
+    // button, whatever the price holds. Stripe names the line for its product
+    // (add_invoice_items takes no description), so the invoice lists the
+    // offer twice inside one charge.
+    const firstPaymentExtra = immediateChargeCents(offer) - offer.priceCents;
     const sub = await stripe().subscriptions.create(
       {
         customer: order.stripeCustomerId,
@@ -906,6 +914,16 @@ export async function fulfilOffer(args: {
         // extend a trial itself — it discounts money — so this is the only
         // place "30 days free instead of 7" can be expressed.
         trial_period_days: coupon?.trialDays ?? offer.trialDays ?? undefined,
+        ...(firstPaymentExtra > 0
+          ? {
+              add_invoice_items: [
+                {
+                  price_data: { currency: offer.currency, product: productId, unit_amount: firstPaymentExtra },
+                  quantity: 1,
+                },
+              ],
+            }
+          : {}),
         // Stripe applies it for as long as the coupon says. On a trial that is
         // the first REAL invoice, not today's £0 one, which is the behaviour a
         // buyer expects and the one this cannot get wrong by computing itself.
@@ -922,6 +940,10 @@ export async function fulfilOffer(args: {
           // For the webhook that decides between "paid off" and "cancelled"
           // when the subscription ends.
           ...(isPlan(offer) ? { installments: String(offer.installments) } : {}),
+          // A fixed term: when it ends with every payment in, access ends and
+          // it is not a cancellation. Read by the webhook, the repair job and
+          // subscriptionRowFrom.
+          ...(endsWithTerm(offer) ? { term: "ends" } : {}),
           ...campaign,
         },
       },

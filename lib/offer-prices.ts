@@ -188,7 +188,8 @@ export function priceTerms(
 export function chargeNowCents(price: OfferPrice): number {
   if (price.billingType === "one_time") return price.priceCents;
   if (price.trialDays && price.trialDays > 0) return 0;
-  return price.priceCents;
+  // The same rule as immediateChargeCents (lib/offers.ts), which this mirrors.
+  return price.firstPaymentCents ?? price.priceCents;
 }
 
 /**

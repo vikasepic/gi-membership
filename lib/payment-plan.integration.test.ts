@@ -128,6 +128,78 @@ describe.skipIf(!canRun)("a payment plan, end to end (Stripe test mode)", () => 
     expect(days).toBeLessThan(95);
   }, 60_000);
 
+  it("a first payment is one charge today, and the next invoice is the regular amount", async () => {
+    // $3 today, then $1 a day, three payments in all, access ends with the
+    // term: Founders 2027's shape at a size and speed a test can afford.
+    const db = createServiceClient();
+    const offerId = crypto.randomUUID();
+    made.offers.push(offerId);
+    const { error } = await db.from("offers").insert({
+      id: offerId,
+      store_id: await getStoreId(),
+      key: `zz-term-${offerId}`,
+      name: "zz term offer",
+      grant_type: "subscription",
+      grant_app_id: APP,
+      grant_entitlement_key: "content-engine",
+      grant_channels: [],
+      billing_type: "recurring",
+      interval: "day",
+      interval_count: 1,
+      price_cents: 100,
+      currency: "usd",
+      headline: "zz",
+      description: "zz",
+    });
+    if (error) throw new Error(`fixture offer: ${error.message}`);
+    const { error: pe } = await db.from("offer_prices").insert({
+      offer_id: offerId,
+      billing_type: "recurring",
+      interval: "day",
+      interval_count: 1,
+      price_cents: 100,
+      installments: 3,
+      first_payment_cents: 300,
+      access_ends_with_term: true,
+      sort_order: 0,
+    });
+    if (pe) throw new Error(`fixture price: ${pe.message}`);
+
+    const { userId, email } = await member();
+    const orderId = await buy(offerId, userId, email);
+    const { status, subId } = await subscriptionOf(userId);
+    expect(status).toBe("active");
+
+    // One invoice, one charge, the whole first payment.
+    const invoices = await stripe().invoices.list({ subscription: subId });
+    expect(invoices.data).toHaveLength(1);
+    expect(invoices.data[0].status).toBe("paid");
+    expect(invoices.data[0].amount_paid).toBe(300);
+
+    const sub = await stripe().subscriptions.retrieve(subId);
+    expect(sub.metadata).toMatchObject({ installments: "3", term: "ends" });
+    const sched = await stripe().subscriptionSchedules.retrieve(scheduleIdOf(sub)!);
+    expect(sched.end_behavior).toBe("cancel");
+    expect(sched.phases).toHaveLength(1);
+    const days = (sched.phases[0].end_date - sched.phases[0].start_date) / 86400;
+    expect(days).toBeGreaterThan(2.9);
+    expect(days).toBeLessThan(3.1);
+
+    // The schedule rebuilt the phases after that invoice existed. What comes
+    // next must be the regular amount: the difference is never billed again.
+    const next = await stripe().invoices.createPreview({ subscription: subId });
+    expect(next.amount_due).toBe(100);
+
+    // And the store booked what the card was charged.
+    const { data: order } = await db.from("orders").select("total_cents").eq("id", orderId).single();
+    expect(order!.total_cents).toBe(300);
+    const { data: lines } = await db.from("order_items").select("amount_cents").eq("order_id", orderId);
+    expect(lines).toHaveLength(1);
+    expect(lines![0].amount_cents).toBe(300);
+
+    await stripe().subscriptionSchedules.cancel(sched.id).catch(() => {});
+  }, 60_000);
+
   it("a card the bank declines on the first charge buys nothing", async () => {
     // Stripe does not throw for this: it hands back a subscription in
     // `incomplete`. Until 9 Dec 2026 nothing read that, and the buyer got a

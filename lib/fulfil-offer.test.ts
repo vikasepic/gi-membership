@@ -115,3 +115,49 @@ describe("a first charge the bank declines", () => {
     expect(scheduleInstalments).toHaveBeenCalledWith(expect.objectContaining({ id: "sub_1" }), 12);
   });
 });
+
+describe("a price with a first payment", () => {
+  const FOUNDERS = { ...PLAN, firstPaymentCents: 150000, accessEndsWithTerm: true } as Offer;
+
+  it.each([
+    [150000, 135000],
+    [165000, 150000],
+  ])("a first payment of %i bills %i more on the first invoice, in one charge", async (first, extra) => {
+    create.mockResolvedValueOnce(sub("active"));
+    await buy({ ...FOUNDERS, firstPaymentCents: first } as Offer);
+    const [body] = create.mock.calls[0];
+    // The regular $150 is the subscription's own item; the rest of the first
+    // payment rides beside it on the first invoice only.
+    expect(body.items[0].price_data.unit_amount).toBe(15000);
+    expect(body.add_invoice_items).toEqual([
+      { price_data: { currency: "usd", product: "prod_1", unit_amount: extra }, quantity: 1 },
+    ]);
+    expect(body.metadata).toMatchObject({ installments: "12", term: "ends" });
+    expect(scheduleInstalments).toHaveBeenCalledWith(expect.objectContaining({ id: "sub_1" }), 12);
+  });
+
+  it("sends none of it for an ordinary plan", async () => {
+    create.mockResolvedValueOnce(sub("active"));
+    await buy(PLAN);
+    const [body] = create.mock.calls[0];
+    expect(body).not.toHaveProperty("add_invoice_items");
+    expect(body.metadata.term).toBeUndefined();
+    expect(body.metadata.installments).toBe("12");
+  });
+
+  it("a keep-access plan with a first payment gets the line and no term", async () => {
+    create.mockResolvedValueOnce(sub("active"));
+    await buy({ ...FOUNDERS, accessEndsWithTerm: false } as Offer);
+    const [body] = create.mock.calls[0];
+    expect(body.add_invoice_items).toHaveLength(1);
+    expect(body.metadata.term).toBeUndefined();
+  });
+
+  it("a term with no first payment is stamped, with nothing extra billed", async () => {
+    create.mockResolvedValueOnce(sub("active"));
+    await buy({ ...PLAN, accessEndsWithTerm: true } as Offer);
+    const [body] = create.mock.calls[0];
+    expect(body).not.toHaveProperty("add_invoice_items");
+    expect(body.metadata).toMatchObject({ installments: "12", term: "ends" });
+  });
+});
