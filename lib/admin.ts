@@ -115,7 +115,7 @@ export async function listOfferOptions(includeDrafts = false): Promise<OfferOpti
       // offer's prices", and a second query per offer in a dropdown of twelve
       // is a round trip nobody would write on purpose.
       "id, name, grant_type, grant_app_id, grant_entitlement_key, price_cents, currency, interval, trial_days, billing_type, active, " +
-        "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, first_payment_cents, access_ends_with_term, compare_at_cents, sort_order, archived)",
+        "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, first_payment_cents, access_ends_with_term, access_months, compare_at_cents, sort_order, archived)",
     )
     .eq("store_id", await getStoreId());
   const { data, error } = await (includeDrafts ? q : q.eq("active", true)).order("created_at", {
@@ -477,7 +477,7 @@ export async function savePrices(
     // product's table for them is an error, not a null.
     .select(
       "id, billing_type, interval, interval_count, trial_days, installments, price_cents" +
-        (owner === "offer" ? ", first_payment_cents, access_ends_with_term" : ""),
+        (owner === "offer" ? ", first_payment_cents, access_ends_with_term, access_months" : ""),
     )
     .eq(OWNER_COL[owner], ownerId);
   if (readErr) throw new Error(`savePrices: ${readErr.message}`);
@@ -512,6 +512,7 @@ export async function savePrices(
         was.installments !== row.installments ||
         // Offers only; on a product both sides are undefined and equal.
         was.first_payment_cents !== row.first_payment_cents ||
+        (was.access_months ?? null) !== (row.access_months ?? null) ||
         (owner === "offer" &&
           Boolean(was.access_ends_with_term) !== Boolean(row.access_ends_with_term));
       if (moved && (usage[p.id] ?? 0) > 0) {

@@ -40,6 +40,7 @@ import { stampOrderMetadata } from "@/lib/order-stripe-metadata";
 import { recordVisitStep } from "@/lib/visits";
 import type { Offer } from "@/lib/types";
 import { liftRemovals } from "@/lib/course-access";
+import { accessEndsAtFor } from "@/lib/dated-access";
 
 const OTO_TTL_SECONDS = 15 * 60; // 15 minutes
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -1752,6 +1753,10 @@ export async function grantOfferOwnership(
 ) {
   const db = createServiceClient();
   const trialing = offer.trialDays && offer.trialDays > 0;
+  // A one-payment price whose access lasts N months (0102): the day it ends,
+  // written with the grant. Null for everything else, and written as null on
+  // a revive too, so buying again at a price without a term clears an old date.
+  const accessEndsAt = accessEndsAtFor(offer);
 
   if (offer.grantType === "subscription" && offer.grantAppId) {
     const status = trialing ? "trialing" : "active";
@@ -1763,6 +1768,7 @@ export async function grantOfferOwnership(
       source,
       stripe_subscription_id: subscriptionId,
       status,
+      access_ends_at: accessEndsAt,
     });
     // 23505 means a row for this (store, user, app, OFFER) already exists. It is
     // NOT simply a duplicate to ignore: a returning subscriber's old row is
@@ -1781,6 +1787,7 @@ export async function grantOfferOwnership(
           source,
           stripe_subscription_id: subscriptionId,
           status,
+          access_ends_at: accessEndsAt,
           updated_at: new Date().toISOString(),
         })
         .eq("store_id", storeId)
@@ -1838,6 +1845,7 @@ export async function grantOfferOwnership(
       source,
       status: "active",
       stripe_subscription_id: termSubscriptionId,
+      access_ends_at: accessEndsAt,
     });
     // Same reasoning as the subscription branch: a re-purchase after a refund
     // that only flipped the status must end up active, not left cancelled.
@@ -1849,6 +1857,7 @@ export async function grantOfferOwnership(
           source,
           status: "active",
           stripe_subscription_id: termSubscriptionId,
+          access_ends_at: accessEndsAt,
           updated_at: new Date().toISOString(),
         })
         .eq("store_id", storeId)
@@ -1874,11 +1883,18 @@ export async function grantOfferOwnership(
       source,
       stripe_subscription_id: subscriptionId,
       status,
+      access_ends_at: accessEndsAt,
     });
     if (error?.code === "23505") {
       const { error: reviveErr } = await db
         .from("ownership")
-        .update({ source, stripe_subscription_id: subscriptionId, status, updated_at: new Date().toISOString() })
+        .update({
+          source,
+          stripe_subscription_id: subscriptionId,
+          status,
+          access_ends_at: accessEndsAt,
+          updated_at: new Date().toISOString(),
+        })
         .eq("store_id", storeId)
         .eq("user_id", userId)
         .eq("offer_id", offer.id)

@@ -120,6 +120,8 @@ export type Offer = {
   firstPaymentCents?: number | null;
   /** As `installments`. True: access ends when the term does. */
   accessEndsWithTerm?: boolean;
+  /** As `installments`. A one-payment price: access lasts this many months (0102). */
+  accessMonths?: number | null;
   compareAtCents: number | null;
   currency: string;
   headline: string;

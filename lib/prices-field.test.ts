@@ -73,3 +73,28 @@ describe("a first payment and a term through the save", () => {
     expect(parse({ priceCents: 15000, accessEndsWithTerm: true }).success).toBe(false);
   });
 });
+
+describe("a one-payment price whose access lasts a set number of months", () => {
+  const oneOff = { billingType: "one_time", interval: null, priceCents: 300000 };
+
+  it("carries the months", () => {
+    const r = parse({ ...oneOff, accessMonths: 12 });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data[0].accessMonths).toBe(12);
+  });
+
+  it("defaults to none: the buyer keeps it", () => {
+    const r = parse(oneOff);
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data[0].accessMonths).toBeNull();
+  });
+
+  it("refuses it on a recurring price, whose end is its own", () => {
+    expect(parse({ accessMonths: 12 }).success).toBe(false);
+  });
+
+  it("refuses nonsense lengths", () => {
+    expect(parse({ ...oneOff, accessMonths: 0 }).success).toBe(false);
+    expect(parse({ ...oneOff, accessMonths: 61 }).success).toBe(false);
+  });
+});

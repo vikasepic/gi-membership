@@ -315,3 +315,13 @@ describe("what is charged today, by price shape", () => {
     expect(immediateChargeCents(offer)).toBe(cents);
   });
 });
+
+describe("an offer at a one-payment price with dated access", () => {
+  const offer = { billingType: "recurring" as const, interval: "month", intervalCount: 1, trialDays: null, priceCents: 15000, compareAtCents: null, accessMonths: null };
+  it("takes the months from the price, and loses them at a price without", () => {
+    const FULL = { ...newOfferPrice("full"), priceCents: 300000, accessMonths: 12 };
+    expect(offerAtPrice(offer, FULL)).toMatchObject({ billingType: "one_time", priceCents: 300000, accessMonths: 12 });
+    const plain = { ...newOfferPrice("plain"), priceCents: 4700 };
+    expect(offerAtPrice({ ...offer, accessMonths: 12 }, plain)).toMatchObject({ accessMonths: null });
+  });
+});

@@ -45,6 +45,11 @@ export type OfferPrice = {
   firstPaymentCents?: number | null;
   /** When the last period of the instalments ends, access ends. Without it a plan keeps what it bought. */
   accessEndsWithTerm?: boolean;
+  /**
+   * A one-payment price: access lasts this many calendar months from purchase
+   * (0102). Null or absent: the buyer keeps it. Offer prices only.
+   */
+  accessMonths?: number | null;
   compareAtCents: number | null;
   /** Hidden from new buyers. Never deleted while anybody is on it. */
   archived: boolean;
@@ -91,6 +96,7 @@ export function newOfferPrice(id: string): OfferPrice {
     priceCents: 0,
     firstPaymentCents: null,
     accessEndsWithTerm: false,
+    accessMonths: null,
     compareAtCents: null,
     archived: false,
   };
@@ -121,6 +127,9 @@ export function priceRow(p: OfferPrice, sortOrder: number, owner: "offer" | "pro
       ? {
           first_payment_cents: recurring ? (p.firstPaymentCents ?? null) : null,
           access_ends_with_term: recurring ? p.accessEndsWithTerm === true : false,
+          // The mirror image: only a one-payment price has a dated end of
+          // its own. A recurring one ends with its subscription.
+          access_months: recurring ? null : (p.accessMonths ?? null),
         }
       : {}),
   };

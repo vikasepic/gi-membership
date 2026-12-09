@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shortDate, dateWithYear, time, shortDateTime, fullDateTime, longDate, longMonthDay } from "@/lib/dates";
+import { shortDate, dateWithYear, time, shortDateTime, fullDateTime, longDate, longMonthDay, addMonths } from "@/lib/dates";
 
 // 19:33 UTC on 10 September is already past midnight on 11 September in
 // India (UTC+5:30) — the exact case that made the same order read as two
@@ -54,5 +54,31 @@ describe("dates: pinned to UTC regardless of runtime zone", () => {
     const unixSeconds = Date.parse(INSTANT) / 1000;
     expect(dateWithYear(new Date(unixSeconds * 1000)).endsWith("2026")).toBe(true);
     expect(dateWithYear(new Date(unixSeconds * 1000)).startsWith("10 Sep")).toBe(true);
+  });
+});
+
+describe("adding calendar months to a moment", () => {
+  // The day access ends for a one-payment price: purchase plus N months.
+  const add = (iso: string, n: number) => addMonths(new Date(iso), n).toISOString();
+
+  it("lands on the same day and time, N months on", () => {
+    expect(add("2026-12-20T10:15:30.000Z", 12)).toBe("2027-12-20T10:15:30.000Z");
+    expect(add("2026-12-20T10:15:30.000Z", 1)).toBe("2027-01-20T10:15:30.000Z");
+  });
+
+  it("stops at the end of a shorter month, and never spills into the next", () => {
+    expect(add("2027-01-31T09:00:00.000Z", 1)).toBe("2027-02-28T09:00:00.000Z");
+    expect(add("2028-01-31T09:00:00.000Z", 1)).toBe("2028-02-29T09:00:00.000Z");
+    expect(add("2027-08-31T09:00:00.000Z", 1)).toBe("2027-09-30T09:00:00.000Z");
+  });
+
+  it("a year from 29 February is 28 February", () => {
+    expect(add("2028-02-29T00:00:00.000Z", 12)).toBe("2029-02-28T00:00:00.000Z");
+  });
+
+  it("does not change the date it was given", () => {
+    const d = new Date("2026-12-20T10:00:00.000Z");
+    addMonths(d, 12);
+    expect(d.toISOString()).toBe("2026-12-20T10:00:00.000Z");
   });
 });

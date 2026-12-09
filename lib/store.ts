@@ -66,7 +66,7 @@ export const OFFER_COLUMNS =
   // reader of an offer is a reader of its prices, and a second round trip per
   // offer on a storefront that lists them all is a query nobody would write on
   // purpose. camelize already recurses into nested arrays.
-  "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, first_payment_cents, access_ends_with_term, compare_at_cents, sort_order, archived)";
+  "offer_prices(id, label, billing_type, interval, interval_count, trial_days, installments, price_cents, first_payment_cents, access_ends_with_term, access_months, compare_at_cents, sort_order, archived)";
 
 /**
  * A row from `offers` with its prices, as an Offer.
@@ -96,6 +96,7 @@ export function hydrateOffer(row: unknown): Offer {
     // choice must still take its first payment and still end.
     firstPaymentCents: headline?.firstPaymentCents ?? null,
     accessEndsWithTerm: headline?.accessEndsWithTerm === true,
+    accessMonths: headline?.accessMonths ?? null,
   };
 }
 

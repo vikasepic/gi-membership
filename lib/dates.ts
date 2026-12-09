@@ -57,3 +57,21 @@ export const longDate = utcFormat({ day: "numeric", month: "long", year: "numeri
 
 /** "10 September" */
 export const longMonthDay = utcFormat({ day: "numeric", month: "long" });
+
+/**
+ * A moment, N calendar months on, in UTC.
+ *
+ * The day access ends for a one-payment price (lib/dated-access.ts). Clamped
+ * to the last day of a shorter month: a year bought on 29 February ends on 28
+ * February, and one month from 31 January is the end of February, not the
+ * 3rd of March that `setUTCMonth` alone would give.
+ */
+export function addMonths(from: Date, months: number): Date {
+  const d = new Date(from.getTime());
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d;
+}

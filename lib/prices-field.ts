@@ -38,6 +38,8 @@ export const pricesField = z
             // prices only: the product editor never posts either.
             firstPaymentCents: z.coerce.number().int().min(0).nullable().default(null),
             accessEndsWithTerm: z.boolean().default(false),
+            // A one-payment price whose access lasts N calendar months (0102).
+            accessMonths: z.coerce.number().int().min(1).max(60).nullable().default(null),
             compareAtCents: z.coerce.number().int().min(0).nullable().default(null),
             archived: z.boolean().default(false),
           })
@@ -49,6 +51,9 @@ export const pricesField = z
           })
           .refine((p) => p.billingType !== "one_time" || p.trialDays === null, {
             message: "A one-off purchase has nothing to trial",
+          })
+          .refine((p) => p.accessMonths === null || p.billingType === "one_time", {
+            message: "Only a one-payment price can say how many months access lasts",
           })
           .refine((p) => p.firstPaymentCents === null || p.billingType === "recurring", {
             message: "A first payment belongs to a recurring price",

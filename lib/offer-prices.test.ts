@@ -333,3 +333,20 @@ describe("what a price with a first payment and a term says", () => {
     expect(priceLabel(plan, "usd")).toBe("3 × $199");
   });
 });
+
+describe("the row a dated one-payment price is saved as", () => {
+  const FULL = { ...newOfferPrice("full"), priceCents: 300000, accessMonths: 12 };
+
+  it("an offer's row carries the months", () => {
+    expect(priceRow(FULL, 0, "offer")).toMatchObject({ billing_type: "one_time", price_cents: 300000, access_months: 12 });
+  });
+
+  it("a recurring price on an offer clears them, whatever the form held", () => {
+    const rec = { ...FULL, billingType: "recurring" as const, interval: "month" as const };
+    expect(priceRow(rec, 0, "offer")).toMatchObject({ access_months: null });
+  });
+
+  it("a product's row never has the column", () => {
+    expect(priceRow(FULL, 0, "product")).not.toHaveProperty("access_months");
+  });
+});

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { endDatedAccess } from "@/lib/dated-access";
 import { runDueJobs } from "@/lib/retry";
 import { flushDueLeads } from "@/lib/leads";
 import { repairSubscriptionDrift } from "@/lib/subscription-reconcile";
@@ -32,6 +33,11 @@ export async function POST(request: Request) {
     // not report it — they churn — so this cannot wait for an admin to open
     // the errors page and notice.
     const drift = await repairSubscriptionDrift();
+    // One-payment prices whose access lasts a set number of months (0102):
+    // end what is due today. Here rather than on a job of its own because
+    // this sweep is already scheduled, and the first of these falls due a
+    // year after it was sold: long enough for a new schedule to be forgotten.
+    const dated = await endDatedAccess();
     // The buyers who closed the tab on the upsell and never reached the
     // thank-you page. They have paid, they own what they bought, and nothing
     // has told them so — without this they simply never get the email.
@@ -46,6 +52,7 @@ export async function POST(request: Request) {
       jobs,
       driftRepaired: drift.repaired.length,
       driftSkipped: drift.skipped.length,
+      datedAccessEnded: dated.ended,
       welcomeSent: welcome.sent,
       sequenceRequeued: requeued,
       sequenceSent: sequences.sent,
