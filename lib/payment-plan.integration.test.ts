@@ -15,7 +15,7 @@ import { getStoreId } from "@/lib/store";
  */
 const canRun = !!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
 const APP = "00000000-0000-0000-0000-0000000000a1";
-const made = { users: [] as string[], offers: [] as string[] };
+const made = { users: [] as string[], offers: [] as string[], products: [] as string[] };
 
 async function planOffer(trialDays: number | null) {
   const db = createServiceClient();
@@ -131,18 +131,32 @@ describe.skipIf(!canRun)("a payment plan, end to end (Stripe test mode)", () => 
   it("a first payment is one charge today, and the next invoice is the regular amount", async () => {
     // $3 today, then $1 a day, three payments in all, access ends with the
     // term: Founders 2027's shape at a size and speed a test can afford.
+    //
+    // It grants a product, as Founders 2027 does. A product bought on a
+    // subscription used to keep no record of which one, so nothing could end
+    // its access; a term price records it.
     const db = createServiceClient();
     const offerId = crypto.randomUUID();
+    const productId = crypto.randomUUID();
     made.offers.push(offerId);
+    made.products.push(productId);
+    const { error: prodErr } = await db.from("products").insert({
+      id: productId,
+      store_id: await getStoreId(),
+      slug: `zz-term-product-${productId}`,
+      title: "zz term product",
+      price_cents: 100,
+      currency: "usd",
+      status: "draft",
+    });
+    if (prodErr) throw new Error(`fixture product: ${prodErr.message}`);
     const { error } = await db.from("offers").insert({
       id: offerId,
       store_id: await getStoreId(),
       key: `zz-term-${offerId}`,
       name: "zz term offer",
-      grant_type: "subscription",
-      grant_app_id: APP,
-      grant_entitlement_key: "content-engine",
-      grant_channels: [],
+      grant_type: "product",
+      grant_product_id: productId,
       billing_type: "recurring",
       interval: "day",
       interval_count: 1,
@@ -167,8 +181,11 @@ describe.skipIf(!canRun)("a payment plan, end to end (Stripe test mode)", () => 
 
     const { userId, email } = await member();
     const orderId = await buy(offerId, userId, email);
+    // subscriptionOf reads the id off the access row: for a product grant
+    // that only exists because this is a term.
     const { status, subId } = await subscriptionOf(userId);
     expect(status).toBe("active");
+    expect(subId).toMatch(/^sub_/);
 
     // One invoice, one charge, the whole first payment.
     const invoices = await stripe().invoices.list({ subscription: subId });
@@ -258,5 +275,9 @@ afterAll(async () => {
   for (const o of made.offers) {
     await db.from("offer_prices").delete().eq("offer_id", o);
     await db.from("offers").delete().eq("id", o);
+  }
+  for (const p of made.products) {
+    await db.from("product_prices").delete().eq("product_id", p);
+    await db.from("products").delete().eq("id", p);
   }
 });

@@ -120,6 +120,23 @@ export function planPaidOff(s: { installments: number | null | undefined; paidIn
 }
 
 /**
+ * What a subscription Stripe has ended was, of the three things it can be.
+ *
+ * Stripe sends one event for all of them. `paidOff` is the count of paid
+ * invoices against the instalments (endedPlanIsPaidOff); the metadata says
+ * which kind of plan it was. A fixed term with every payment in has run its
+ * course: access ends and nobody cancelled. A plan without the mark is the
+ * buyer's to keep. Anything short of every payment is a cancellation.
+ */
+export function endedAs(
+  paidOff: boolean,
+  metadata: Record<string, string> | null | undefined,
+): "paid_off" | "term_ended" | "canceled" {
+  if (!paidOff) return "canceled";
+  return metadata?.term === "ends" ? "term_ended" : "paid_off";
+}
+
+/**
  * What a subscription ending means for a plan.
  *
  * Counted, not trusted: a schedule Stripe ended early after failed retries

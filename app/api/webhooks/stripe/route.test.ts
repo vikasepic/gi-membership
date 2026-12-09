@@ -59,12 +59,14 @@ vi.mock("@/lib/reversals", async (orig) => ({
 const invoicesList = vi.fn(async (): Promise<{ data: { status: string; amount_paid: number }[] }> => ({ data: [] }));
 const syncSubscriptionOwnership = vi.fn(async () => {});
 const markPlanPaidOff = vi.fn(async () => ({ paidOff: 1 }));
+const markTermEnded = vi.fn(async () => ({ ended: 1 }));
 const revokeOwnershipForPaymentIntent = vi.fn(async () => ({ revoked: 0 }));
 const revokeOwnershipForOrder = vi.fn(async () => ({ revoked: 1 }));
 vi.mock("@/lib/subscription-sync", async (orig) => ({
   ...(await orig<typeof import("@/lib/subscription-sync")>()),
   syncSubscriptionOwnership,
   markPlanPaidOff,
+  markTermEnded,
   revokeOwnershipForPaymentIntent,
   revokeOwnershipForOrder,
 }));
@@ -245,6 +247,50 @@ describe("customer.subscription.deleted on a plan", () => {
     await post();
     expect(syncSubscriptionOwnership).toHaveBeenCalledWith("sub_p", "canceled");
     expect(invoicesList).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A fixed term: twelve payments, then access ends. Stripe ends it with the
+ * same deleted event as a cancellation and as a paid-off plan. Every payment
+ * in plus `term: "ends"` is the third thing: not a cancellation, and not
+ * theirs to keep.
+ */
+describe("customer.subscription.deleted on a fixed term", () => {
+  beforeEach(() => {
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    syncSubscriptionOwnership.mockClear();
+    markPlanPaidOff.mockClear();
+    markTermEnded.mockClear();
+    invoicesList.mockReset();
+  });
+  const deleted = () => {
+    fakeEvent = {
+      type: "customer.subscription.deleted",
+      data: { object: { id: "sub_p", metadata: { installments: "12", term: "ends" } } },
+    };
+  };
+  const invoices = (paid: number[]) =>
+    invoicesList.mockResolvedValue({ data: paid.map((amount_paid) => ({ status: "paid", amount_paid })) });
+  // Founders 2027: $1,500, then eleven of $150.
+  const ALL_TWELVE = [150000, ...Array(11).fill(15000)];
+
+  it("ends the term when every payment is in, and cancels nothing", async () => {
+    deleted();
+    invoices(ALL_TWELVE);
+    await post();
+    expect(markTermEnded).toHaveBeenCalledWith("sub_p");
+    expect(markPlanPaidOff).not.toHaveBeenCalled();
+    expect(syncSubscriptionOwnership).not.toHaveBeenCalled();
+  });
+
+  it("is an ordinary cancellation when it stopped a payment short", async () => {
+    deleted();
+    invoices(ALL_TWELVE.slice(0, 11));
+    await post();
+    expect(syncSubscriptionOwnership).toHaveBeenCalledWith("sub_p", "canceled");
+    expect(markTermEnded).not.toHaveBeenCalled();
+    expect(markPlanPaidOff).not.toHaveBeenCalled();
   });
 });
 

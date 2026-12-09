@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isPlan, planSentence, planOutcome, endsWithTerm, termLength } from "@/lib/payment-plans";
+import { isPlan, planSentence, planOutcome, endsWithTerm, termLength, endedAs } from "@/lib/payment-plans";
 
 describe("what a plan is", () => {
   it("is a recurring price with instalments, and nothing else", () => {
@@ -98,5 +98,24 @@ describe("how long a term lasts", () => {
     expect(termLength({ installments: 12, interval: "month", intervalCount: 1 })).toEqual({ count: 12, unit: "month" });
     expect(termLength({ installments: 6, interval: "month", intervalCount: 2 })).toEqual({ count: 12, unit: "month" });
     expect(termLength({ installments: 3, interval: null })).toEqual({ count: 3, unit: "month" });
+  });
+});
+
+describe("what a subscription ending means", () => {
+  // Stripe sends the same deleted event for all three. The invoices say
+  // whether every payment is in; the metadata says which kind of plan it was.
+  it("a term with every payment in has ended, and nobody cancelled", () => {
+    expect(endedAs(true, { installments: "12", term: "ends" })).toBe("term_ended");
+  });
+  it("a keep-access plan with every payment in is paid off", () => {
+    expect(endedAs(true, { installments: "3" })).toBe("paid_off");
+  });
+  it("a term that stopped short is a cancellation like any other", () => {
+    expect(endedAs(false, { installments: "12", term: "ends" })).toBe("canceled");
+  });
+  it("anything else is a cancellation", () => {
+    expect(endedAs(false, null)).toBe("canceled");
+    expect(endedAs(false, undefined)).toBe("canceled");
+    expect(endedAs(false, { installments: "3" })).toBe("canceled");
   });
 });

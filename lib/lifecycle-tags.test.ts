@@ -134,3 +134,26 @@ describe("offers with only some tags set", () => {
     expect(lifecycleTagOps(legacy, "canceled")).toEqual({ add: [], remove: ["1"] });
   });
 });
+
+describe("a fixed term that runs its course", () => {
+  const WITH = { ...ALL, termEnded: "5" };
+
+  it("adds the term-ended tag and takes the buyer tag off", () => {
+    expect(ops("term_ended", WITH)).toEqual({ add: ["5"], remove: ["3"] });
+  });
+
+  it("never touches the Cancelled tag: nobody cancelled", () => {
+    const o = ops("term_ended", WITH);
+    expect([...o.add, ...o.remove]).not.toContain("4");
+  });
+
+  it("leaves the trial tag alone", () => {
+    const o = ops("term_ended", WITH);
+    expect([...o.add, ...o.remove]).not.toContain("2");
+  });
+
+  it("with no tag set, still takes the buyer tag off: they are not paying now", () => {
+    expect(ops("term_ended", { ...ALL, termEnded: null })).toEqual({ add: [], remove: ["3"] });
+    expect(ops("term_ended", ALL)).toEqual({ add: [], remove: ["3"] });
+  });
+});

@@ -10,10 +10,12 @@ import { sendPaymentFailedEmail } from "@/lib/subscription-emails";
 import {
   syncSubscriptionOwnership,
   markPlanPaidOff,
+  markTermEnded,
   revokeOwnershipForPaymentIntent,
   revokeOwnershipForOrder,
 } from "@/lib/subscription-sync";
 import { endedPlanIsPaidOff } from "@/lib/payment-plans-stripe";
+import { endedAs } from "@/lib/payment-plans";
 import { pushSubscriptionToApps } from "@/lib/app-sync";
 import { linkRefundsToInvoice } from "@/lib/credit-notes";
 import { syncSubscriptionQuietly } from "@/lib/subscriptions";
@@ -92,9 +94,18 @@ export async function POST(req: Request) {
       // looks the same either way (endedPlanIsPaidOff counts the invoices).
       // Paid off keeps its access and never reaches the cancellation below,
       // which is where the CRM's Cancelled tag is applied.
-      if (event.type === "customer.subscription.deleted" && (await endedPlanIsPaidOff(sub))) {
-        await markPlanPaidOff(sub.id);
-        break;
+      // A fixed term with every payment in is the third outcome: access
+      // ends, the term-ended tag goes on, and it is not a cancellation either.
+      if (event.type === "customer.subscription.deleted") {
+        const outcome = endedAs(await endedPlanIsPaidOff(sub), sub.metadata);
+        if (outcome === "paid_off") {
+          await markPlanPaidOff(sub.id);
+          break;
+        }
+        if (outcome === "term_ended") {
+          await markTermEnded(sub.id);
+          break;
+        }
       }
       const status = event.type === "customer.subscription.deleted" ? "canceled" : sub.status;
       await syncSubscriptionOwnership(sub.id, status);

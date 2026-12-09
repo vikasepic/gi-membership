@@ -89,5 +89,8 @@ describe("what the repair does about one disagreement", () => {
     // far when the webhook that marks a plan paid off was missed, which is
     // exactly when nobody is watching.
     expect(repairFor(drift({ ours: "active", theirs: "canceled", losingAccess: false, paidOff: true }))).toBe("paid-off");
+    // A fixed term that ran its course is a third thing: access ends, and it
+    // is not a cancellation, so it is not "match Stripe" either.
+    expect(repairFor(drift({ ours: "active", theirs: "canceled", losingAccess: false, termEnded: true }))).toBe("term-ended");
   });
 });

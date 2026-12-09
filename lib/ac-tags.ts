@@ -176,6 +176,8 @@ export type LifecycleTags = {
   buyer: string | null;
   /** Access has ended at least once. Never taken back. */
   cancelled: string | null;
+  /** A fixed term ran its course with every payment in (0101). Not a cancellation. */
+  termEnded?: string | null;
 };
 
 /**
@@ -213,7 +215,7 @@ export type LifecycleTags = {
  */
 export function lifecycleTagOps(
   tags: LifecycleTags,
-  status: OwnershipStatus,
+  status: OwnershipStatus | "term_ended",
 ): { add: string[]; remove: string[] } {
   const some = (...ids: (string | null)[]) => ids.filter((x): x is string => !!x);
   switch (status) {
@@ -227,6 +229,11 @@ export function lifecycleTagOps(
       return { add: [], remove: [] };
     case "canceled":
       return { add: some(tags.cancelled), remove: some(tags.buyer) };
+    // Not an ownership status: a fixed term that ended with every payment in.
+    // They are no longer paying, so the buyer tag comes off as it does at a
+    // cancellation; but nobody left, so the Cancelled tag is not applied.
+    case "term_ended":
+      return { add: some(tags.termEnded ?? null), remove: some(tags.buyer) };
   }
 }
 
@@ -237,7 +244,9 @@ export async function lifecycleTagsFor(offerIds: string[]): Promise<Map<string, 
   const db = createServiceClient();
   const { data } = await db
     .from("offers")
-    .select("id, activecampaign_tag_id, activecampaign_trial_tag_id, activecampaign_cancelled_tag_id")
+    .select(
+      "id, activecampaign_tag_id, activecampaign_trial_tag_id, activecampaign_cancelled_tag_id, activecampaign_term_ended_tag_id",
+    )
     .in("id", offerIds);
   for (const row of data ?? []) {
     out.set(row.id as string, {
@@ -247,6 +256,7 @@ export async function lifecycleTagsFor(offerIds: string[]): Promise<Map<string, 
       // is for.
       buyer: (row.activecampaign_tag_id as string | null) ?? null,
       cancelled: (row.activecampaign_cancelled_tag_id as string | null) ?? null,
+      termEnded: (row.activecampaign_term_ended_tag_id as string | null) ?? null,
     });
   }
   return out;
@@ -262,7 +272,7 @@ export async function lifecycleTagsFor(offerIds: string[]): Promise<Map<string, 
 export async function tagLifecycle(args: {
   userId: string;
   offerIds: string[];
-  status: OwnershipStatus;
+  status: OwnershipStatus | "term_ended";
 }): Promise<void> {
   if (!activeCampaignEnabled() || args.offerIds.length === 0) return;
   const contact = await contactFor(args.userId);

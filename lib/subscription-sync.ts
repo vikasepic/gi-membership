@@ -71,6 +71,51 @@ export async function markPlanPaidOff(stripeSubscriptionId: string): Promise<{ p
   return { paidOff: ids.length };
 }
 
+/**
+ * A fixed term ran its course: every payment is in and the term is over.
+ *
+ * Access ends, and that is all that happened. Nobody cancelled, so the
+ * Cancelled tag is not applied and no cancellation is recorded: the offer's
+ * term-ended tag goes on and its buyer tag comes off. The row keeps its
+ * subscription id, unlike a paid-off plan's: it is the record of what ended,
+ * and with status `canceled` the reconciler agrees with Stripe and leaves it.
+ * `ended_reason` on the subscription is what lets every screen say "term
+ * ended" where it would say "cancelled". A second call changes nothing.
+ */
+export async function markTermEnded(stripeSubscriptionId: string): Promise<{ ended: number }> {
+  const db = createServiceClient();
+  const { data: before } = await db
+    .from("ownership")
+    .select("id, user_id, offer_id, status")
+    .eq("stripe_subscription_id", stripeSubscriptionId);
+  const rows = before ?? [];
+  const changed = rows.filter((r) => r.status !== "canceled");
+
+  if (changed.length > 0) {
+    const { error } = await db
+      .from("ownership")
+      .update({ status: "canceled" })
+      .eq("stripe_subscription_id", stripeSubscriptionId);
+    if (error) throw new Error(`markTermEnded: ${error.message}`);
+  }
+  // Written on every call: the webhook may have ended the access on a run
+  // that died before it got here.
+  await db.from("subscriptions").update({ ended_reason: "term" }).eq("stripe_subscription_id", stripeSubscriptionId);
+
+  // Told on every call, like a sync: an app that missed the first push converges.
+  if (rows.length > 0) await pushOwnershipStateToApps(rows.map((r) => r.id as string));
+
+  for (const row of changed) {
+    if (!row.offer_id) continue;
+    try {
+      await tagLifecycle({ userId: row.user_id as string, offerIds: [row.offer_id as string], status: "term_ended" });
+    } catch (e) {
+      console.error("[markTermEnded] tags failed:", e);
+    }
+  }
+  return { ended: changed.length };
+}
+
 // Apply a subscription's current state to the ownership row that tracks it,
 // then tell the connected app. Without that second step a cancellation updated
 // our records and left the app still serving the customer.

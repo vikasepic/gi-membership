@@ -1796,6 +1796,13 @@ export async function grantOfferOwnership(
     // charged and a CRM outage must not fail a paid order.
     await tagAccessGranted({ userId, offerId: offer.id, status: trialing ? "trialing" : "active" });
   } else if (offer.grantType === "product" && offer.grantProductId) {
+    // A product bought on a subscription has never recorded which one, so
+    // nothing that follows a subscription (a cancellation, a failed card, a
+    // plan paid off) reaches it: the buyer keeps the product. That stays true
+    // for every price that exists today. A fixed term is the exception,
+    // because its whole point is that access ends: only then is the id kept,
+    // and with it the term end and an early cancellation both find the row.
+    const termSubscriptionId = endsWithTerm(offer) ? subscriptionId : null;
     const { error } = await db.from("ownership").insert({
       store_id: storeId,
       user_id: userId,
@@ -1803,13 +1810,20 @@ export async function grantOfferOwnership(
       offer_id: offer.id,
       source,
       status: "active",
+      stripe_subscription_id: termSubscriptionId,
     });
     // Same reasoning as the subscription branch: a re-purchase after a refund
     // that only flipped the status must end up active, not left cancelled.
     if (error?.code === "23505") {
       const { error: reviveErr } = await db
         .from("ownership")
-        .update({ offer_id: offer.id, source, status: "active", updated_at: new Date().toISOString() })
+        .update({
+          offer_id: offer.id,
+          source,
+          status: "active",
+          stripe_subscription_id: termSubscriptionId,
+          updated_at: new Date().toISOString(),
+        })
         .eq("store_id", storeId)
         .eq("user_id", userId)
         .eq("product_id", offer.grantProductId);
