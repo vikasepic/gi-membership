@@ -43,7 +43,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mount(prices: OfferPrice[]) {
+function mount(prices: OfferPrice[], skin?: "v2") {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const r = createRoot(host);
@@ -66,6 +66,7 @@ function mount(prices: OfferPrice[]) {
         publishableKey="pk_test_x"
         prices={prices}
         chosen={0}
+        {...(skin ? { skin } : {})}
       />,
     );
   });
@@ -101,5 +102,28 @@ describe("checking out a price with a first payment", () => {
 describe("checking out an ordinary price", () => {
   it("still offers the code field", () => {
     expect(codeLink(mount([MONTHLY]))).toBeTruthy();
+  });
+});
+
+describe("the redesigned checkout, for a price with a first payment", () => {
+  // Seen in the browser, 9 Dec 2026: the order line read $150 beside a total
+  // of $1,500, and the sentence under the total ended "of access..".
+  it("puts the first payment on the order line, the figure the total beside it shows", () => {
+    const host = mount([FOUNDERS], "v2");
+    const alone = [...host.querySelectorAll("span, p, div")].filter((el) => el.children.length === 0).map((el) => el.textContent?.trim());
+    expect(alone).toContain("$1,500");
+    expect(alone).not.toContain("$150");
+  });
+
+  it("ends the sentence under the total with one full stop", () => {
+    const host = mount([FOUNDERS], "v2");
+    expect(host.textContent).toContain("12 months of access.");
+    expect(host.textContent).not.toContain("of access..");
+  });
+
+  it("offers no code field there either", () => {
+    const host = mount([FOUNDERS], "v2");
+    expect(host.querySelector('input[aria-label="Discount code"]')).toBeNull();
+    expect(host.textContent).not.toContain("discount code");
   });
 });

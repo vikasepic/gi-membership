@@ -133,7 +133,10 @@ function DueRow() {
       {c.design?.showRenewalLine !== false &&
         renewals.map((line) => (
           <span key={line} className="text-fg/85" style={{ fontSize: "0.79rem", lineHeight: 1.5 }}>
-            {line.charAt(0).toUpperCase() + line.slice(1)}.
+            {/* A term's sentence already ends in a full stop ("12 months of
+                access."); the others do not. One, never two. */}
+            {line.charAt(0).toUpperCase() + line.slice(1)}
+            {line.endsWith(".") ? "" : "."}
           </span>
         ))}
       {c.design?.showTaxNote !== false && (

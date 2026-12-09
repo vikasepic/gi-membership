@@ -1406,3 +1406,30 @@ new way to charge gets a declining test card beside the working one.
 `lib/offer-checkout.ts`, `lib/fulfil-offer.test.ts`,
 `lib/payment-plan.integration.test.ts`,
 `lib/product-recurring.integration.test.ts`.
+
+## A product bought on a subscription could never lose access (9 Dec 2026)
+
+Found while planning a 12-month term for a program sold as an offer that
+grants a product. `grantOfferOwnership` writes `stripe_subscription_id` for an
+app grant and a course grant, and not for a product grant. Everything that
+follows a subscription finds access by that column: a cancellation, a failed
+card, a plan paid off, the nightly repair, the dunning email. So a product
+bought on a subscription or a payment plan keeps its access whatever happens
+to the payments, and a term that "ends access" would have run out with every
+buyer still inside. Nothing failed and no test was red: the design said
+"access is removed" and the code had no row to remove it from.
+
+A product grant now records the subscription id when, and only when, the
+price ends access with its term (`endsWithTerm`). Every other product grant
+is as it was, including the gap: a payment plan on a product that stops
+paying part-way still keeps the product. That is the owner's to rule on.
+Rules: before designing "when X ends, access ends", find the row that ties
+the access to X and confirm it is written on the path you are selling
+through, for the grant type you are selling; the three grant types are three
+code paths and only two of them were ever tied to billing. And look at the
+real page before calling wording done: the redesigned checkout showed "$150"
+on the order line beside a "$1,500" total and ended its sentence "access..",
+neither of which any unit test of the sentence itself could see.
+`lib/checkout.ts` (`grantOfferOwnership`), `lib/subscription-sync.ts`
+(`markTermEnded`), `lib/term-ended.integration.test.ts`,
+`components/checkout/offer-first-payment.test.tsx`.

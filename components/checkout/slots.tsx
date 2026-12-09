@@ -537,7 +537,10 @@ export function OrderSummarySlot(p: {
   // total is worse than no summary — it is the number somebody quotes back
   // when they dispute the charge.
   const chosenPrice = c.pricePick === null ? null : (c.prices[c.pricePick] ?? null);
-  const lineCents = chosenPrice?.priceCents ?? c.product.priceCents;
+  // The first payment when the price has one: it is what the total beside
+  // this line charges today, and $150 next to a $1,500 total is the same
+  // disagreement this was written to prevent.
+  const lineCents = chosenPrice ? (chosenPrice.firstPaymentCents ?? chosenPrice.priceCents) : c.product.priceCents;
   const lineTerms = chosenPrice ? priceTerms(chosenPrice, c.product.currency, couponTrialOf(c)) : null;
 
   return (
@@ -955,7 +958,8 @@ export function DueTodaySlot(p: {
           style={{ ...SMALL, ...set({ color: p.termsColor, fontSize: p.termsSize ?? undefined }) }}
         >
           {/* Also the name: this is a factual statement about billing. */}
-          {c.chosenBump.name}: {c.chosenBump.termsLabel}.
+          {c.chosenBump.name}: {c.chosenBump.termsLabel}
+          {c.chosenBump.termsLabel.endsWith(".") ? "" : "."}
         </p>
       )}
     </div>
