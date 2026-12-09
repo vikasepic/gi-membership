@@ -138,3 +138,58 @@ describe("a first payment and a term (offer prices only)", () => {
     act(() => root.unmount());
   });
 });
+
+describe("how long a one-payment price's access lasts (offer prices only)", () => {
+  const oneOff = () => ({ ...newOfferPrice("p1"), priceCents: 300000 });
+  const mount = (termSettings: boolean, price = oneOff()) => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<OfferPriceFields prices={[price]} currency="usd" name="prices" termSettings={termSettings} />));
+    return root;
+  };
+  const posted = () => JSON.parse(host!.querySelector<HTMLInputElement>('input[name="prices"]')!.value)[0];
+  const field = () => host!.querySelector<HTMLInputElement>('input[aria-label="Access lasts (months)"]');
+  const type = (el: HTMLInputElement, value: string) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  it("posts the months, and the save accepts what the editor posts", () => {
+    const root = mount(true);
+    type(field()!, "12");
+    expect(posted().accessMonths).toBe(12);
+    expect(pricesField.safeParse(JSON.stringify([posted()])).success).toBe(true);
+    act(() => root.unmount());
+  });
+
+  it("blank means the buyer keeps it", () => {
+    const root = mount(true);
+    type(field()!, "12");
+    type(field()!, "");
+    expect(posted().accessMonths).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("goes away, and is cleared, when the price becomes recurring", () => {
+    const root = mount(true);
+    type(field()!, "12");
+    const bills = host!.querySelector<HTMLSelectElement>('select[aria-label="Bills"]')!;
+    act(() => {
+      bills.value = "month";
+      bills.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(field()).toBeNull();
+    expect(posted().accessMonths).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("is not offered on a product's price", () => {
+    const root = mount(false);
+    expect(field()).toBeNull();
+    act(() => root.unmount());
+  });
+});

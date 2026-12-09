@@ -62,7 +62,9 @@ export function OfferForm({
   const hasTrial = prices.some((p) => (p.trialDays ?? 0) > 0);
   // The same idea for a fixed term: its tag only matters while some way to
   // pay ends access when its payments do.
-  const hasTerm = prices.some(endsWithTerm);
+  // A plan that ends access, or one payment for a set number of months (0102):
+  // both end by running out, and both apply this tag when they do.
+  const hasTerm = prices.some((p) => endsWithTerm(p) || (p.billingType === "one_time" && !!p.accessMonths));
   const [dirty, setDirty] = useState(false);
   const [active, setActive] = useState(offer ? offer.active : true);
   // Which app is being granted, so the channel tickboxes can follow it. An

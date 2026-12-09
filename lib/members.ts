@@ -435,6 +435,8 @@ export type AccessRow = {
   kind: "product" | "app";
   status: string;
   granted: boolean;
+  /** The day this access ends by itself, for one payment with a set number of months (0102). */
+  endsAt?: string | null;
   /** What this row came from, in the same "kind:id" vocabulary applyGrants takes,
    *  so the grant picker can show what a member already holds. Null on a row
    *  predating per-offer ownership, which simply shows as un-held. */
@@ -445,7 +447,7 @@ export async function accessForMember(userId: string): Promise<AccessRow[]> {
   const db = createServiceClient();
   const { data: rows } = await db
     .from("ownership")
-    .select("id, product_id, app_id, offer_id, status, source, granted_by")
+    .select("id, product_id, app_id, offer_id, status, source, granted_by, access_ends_at")
     .eq("user_id", userId);
   if (!rows || rows.length === 0) return [];
 
@@ -471,6 +473,7 @@ export async function accessForMember(userId: string): Promise<AccessRow[]> {
         ? (pName.get(r.product_id as string) ?? "Product")
         : `${oName.get(r.offer_id as string) ?? "Offer"} (courses)`,
     status: r.status as string,
+    endsAt: (r.access_ends_at as string | null) ?? null,
     // By hand means an admin is named on the row. The offer checkout writes
     // source "grant" for every offer it sells, with nobody as the granter.
     granted: r.source === "grant" && Boolean(r.granted_by),

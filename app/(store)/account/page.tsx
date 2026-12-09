@@ -4,6 +4,8 @@ import { viewer } from "@/lib/view-as";
 import { logout, openBillingPortal } from "./actions";
 import { purchaseDocsForUser, subscriptionInvoicesForUser, subscriptionsForUser } from "@/lib/receipts";
 import { memberSubscriptionLine } from "@/lib/account-subscription";
+import { accessForMember } from "@/lib/members";
+import { datedAccessNote } from "@/lib/dated-access-words";
 import { hasBillingAccount } from "@/lib/members";
 import { money } from "@/lib/money";
 import { NOINDEX } from "@/lib/seo";
@@ -43,6 +45,11 @@ export default async function AccountPage({
     getLegal(),
     hasBillingAccount(user.id),
   ]);
+  // One payment for a set number of months (0102): the day each such access
+  // ends, in the words the admin's member page uses for the same row.
+  const dated = (await accessForMember(user.id))
+    .map((a) => ({ id: a.id, label: a.label, note: datedAccessNote(a) }))
+    .filter((a): a is { id: string; label: string; note: string } => a.note !== null);
   // Whitelisted: anything else off the URL shows nothing.
   const invoiceNotice = invoice === "unavailable" ? "That invoice isn\u2019t available right now. Try again in a moment." : null;
   const subs = await subscriptionsForUser(
@@ -88,6 +95,23 @@ export default async function AccountPage({
           </>
         )}
       </section>
+
+      {/* Access that runs for a set time. Said here because the purchase line
+          below can only say what was paid, and somebody who paid for twelve
+          months needs to be able to see when they end. */}
+      {dated.length > 0 && (
+        <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-5">
+          <span className="kicker text-muted">Your access</span>
+          <ul className="flex flex-col divide-y divide-border">
+            {dated.map((a) => (
+              <li key={a.id} className="flex items-baseline justify-between gap-x-4 py-3 text-sm first:pt-0 last:pb-0">
+                <span className="min-w-0 truncate">{a.label}</span>
+                <span className="shrink-0 text-xs text-muted">Access {a.note}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Purchases, each with Stripe's receipt and Stripe's invoice. A one-off
           payment's invoice is made on the first click (lib/order-invoice), so

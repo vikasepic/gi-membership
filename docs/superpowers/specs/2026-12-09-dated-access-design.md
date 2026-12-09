@@ -69,10 +69,11 @@ a stale date when somebody buys again on a price without a term.
 **The end.** `endDatedAccess(now)` in `lib/dated-access.ts`: every ownership
 row with `access_ends_at <= now` and a status other than `canceled` is set
 `canceled`, the apps are pushed, and `tagLifecycle(..., "term_ended")` runs
-for its offer. Safe to run twice. `POST /api/cron/end-access` runs it, behind
-`CRON_SECRET` like the other jobs, with `?dry=1`. It is also called from the
-retry sweep's route, which already runs on a schedule, so ending access does
-not depend on anyone remembering to schedule a new job before December 2027.
+for its offer. Safe to run twice. It is called from the retry sweep's route
+(`/api/cron/retry`), which already runs every five minutes behind
+`CRON_SECRET`, so ending access does not depend on anyone remembering to
+schedule a new job before December 2027. No route of its own (decided while
+building: a second route would be a second thing to schedule and forget).
 
 **Words.** `priceTerms` returns "12 months of access." for such a price
 (it returned null for every one-time price); `priceSummary` reads "$3,000,

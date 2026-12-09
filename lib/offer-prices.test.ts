@@ -350,3 +350,22 @@ describe("the row a dated one-payment price is saved as", () => {
     expect(priceRow(FULL, 0, "product")).not.toHaveProperty("access_months");
   });
 });
+
+describe("what a one-payment price with dated access says", () => {
+  const FULL = { ...newOfferPrice("full"), priceCents: 300000, accessMonths: 12 };
+
+  it("says how long access lasts, where an ordinary one-off says nothing", () => {
+    expect(priceTerms(FULL, "usd")).toBe("12 months of access.");
+    expect(priceTerms({ ...FULL, accessMonths: 1 }, "usd")).toBe("1 month of access.");
+    expect(priceTerms({ ...FULL, accessMonths: null }, "usd")).toBeNull();
+  });
+
+  it("reads as one payment for a set time in the editor's summary", () => {
+    expect(priceSummary(FULL, "usd")).toBe("$3,000, one payment. 12 months of access.");
+    expect(priceSummary({ ...FULL, accessMonths: null }, "usd")).toBe("$3,000, one-time");
+  });
+
+  it("keeps its plain figure as the label", () => {
+    expect(priceLabel(FULL, "usd")).toBe("$3,000");
+  });
+});

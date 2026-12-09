@@ -205,7 +205,11 @@ export default async function OfferCheckoutPage({
           // which is the whole of what `priceTerms` returns null for.
           priceCaption={
             oneTime ? (
-              "one-time · instant access"
+              ways[0].accessMonths ? (
+                `one payment · ${ways[0].accessMonths} month${ways[0].accessMonths === 1 ? "" : "s"} of access`
+              ) : (
+                "one-time · instant access"
+              )
             ) : ways.length === 1 && ways[0].billingType === "recurring" ? (
               <TrialPriceTerms price={ways[0]} currency={offer.currency} />
             ) : null

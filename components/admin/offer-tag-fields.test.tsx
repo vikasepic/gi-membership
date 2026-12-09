@@ -141,6 +141,16 @@ describe("the term-ended tag field", () => {
     expect(field("activecampaignTermEndedTagId")).toBeNull();
   });
 
+  it("is offered for one payment whose access lasts a set number of months", () => {
+    mount(null, { billingType: "one_time", interval: null, priceCents: 300000, accessMonths: 12 });
+    expect(field("activecampaignTermEndedTagId")).toBeTruthy();
+  });
+
+  it("is not offered for an ordinary one-off", () => {
+    mount(null, { billingType: "one_time", interval: null, priceCents: 4700 });
+    expect(field("activecampaignTermEndedTagId")).toBeNull();
+  });
+
   it("appears the moment the term is ticked on a plan", () => {
     mount(null, { installments: 12 });
     expect(field("activecampaignTermEndedTagId")).toBeNull();

@@ -61,3 +61,15 @@ describe("a fixed term with a first payment on the storefront", () => {
     expect(t).toEqual({ suffix: " × 3", terms: "3 monthly payments of $199, then it's yours" });
   });
 });
+
+describe("a one-payment price with dated access on the storefront", () => {
+  it("never says it is theirs to keep", () => {
+    const t = membershipTerms({ billingType: "one_time", interval: null, trialDays: null, accessMonths: 12 }, "$3,000");
+    expect(t).toEqual({ suffix: null, terms: "One payment. 12 months of access." });
+    expect(t.terms).not.toContain("keep");
+  });
+
+  it("an ordinary one-off still is", () => {
+    expect(membershipTerms({ billingType: "one_time", interval: null, trialDays: null }, "$19").terms).toBe("One-time payment. Yours to keep.");
+  });
+});

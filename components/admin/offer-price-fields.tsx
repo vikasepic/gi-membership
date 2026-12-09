@@ -207,6 +207,9 @@ export function OfferPriceFields({
                                 billingType: "recurring",
                                 interval: p.interval ?? "month",
                                 installments: p.installments ?? 3,
+                                // A recurring price ends with its own
+                                // subscription, never on a date of its own.
+                                accessMonths: null,
                               }
                             : {
                                 billingType: "recurring",
@@ -214,6 +217,7 @@ export function OfferPriceFields({
                                 installments: null,
                                 firstPaymentCents: null,
                                 accessEndsWithTerm: false,
+                                accessMonths: null,
                               },
                       )
                     }
@@ -292,6 +296,29 @@ export function OfferPriceFields({
                     }
                   />
                 </label>
+
+                {termSettings && p.billingType === "one_time" && (
+                  <label className="col-span-2 flex flex-col gap-1 text-[0.68rem] text-muted @lg:col-span-1">
+                    {/* One payment for a set time: "$3,000. 12 months of
+                        access." Blank is the ordinary one-off, theirs to keep. */}
+                    Access lasts (months)
+                    <input
+                      aria-label="Access lasts (months)"
+                      type="number"
+                      min={1}
+                      max={60}
+                      placeholder="for ever"
+                      className={inputClass}
+                      value={p.accessMonths ?? ""}
+                      onChange={(e) =>
+                        edit(i, {
+                          accessMonths:
+                            e.target.value === "" ? null : Math.min(60, Math.max(1, Math.round(Number(e.target.value)) || 1)),
+                        })
+                      }
+                    />
+                  </label>
+                )}
 
                 {termSettings && p.installments !== null && (
                   <>

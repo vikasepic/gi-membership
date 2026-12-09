@@ -20,6 +20,7 @@ import { getOffer, getStoreId } from "@/lib/store";
 import { grantOfferOwnership, ownershipFor } from "@/lib/checkout";
 import { offerAtPrice } from "@/lib/offers";
 import { endDatedAccess } from "@/lib/dated-access";
+import { accessForMember } from "@/lib/members";
 import type { Offer } from "@/lib/types";
 
 /**
@@ -109,6 +110,15 @@ describe.skipIf(!canRun)("dated access (0102)", () => {
     const want = new Date(before);
     want.setUTCFullYear(want.getUTCFullYear() + 1);
     expect(Math.abs(ends.getTime() - want.getTime())).toBeLessThan(86_400_000 + 60_000);
+  });
+
+  it("the admin's access list carries the day, for the member page to print", async () => {
+    const userId = await member("g");
+    await grantOfferOwnership(storeId, userId, full, "grant", null);
+    const list = await accessForMember(userId);
+    expect(list).toHaveLength(1);
+    expect(list[0].label).toBe("zz dated fixture product");
+    expect(new Date(list[0].endsAt as string).getTime()).toBeGreaterThan(Date.now() + 300 * 86_400_000);
   });
 
   it("buying at a price with no term records none, and clears a stale one on a re-buy", async () => {

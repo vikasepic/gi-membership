@@ -185,7 +185,9 @@ export function priceTerms(
   currency: string,
   couponTrialDays: number | null = null,
 ): string | null {
-  if (price.billingType !== "recurring") return null;
+  // A one-payment price normally has nothing to add to its amount. One whose
+  // access lasts a set number of months (0102) has exactly that to say.
+  if (price.billingType !== "recurring") return accessLength(price.accessMonths);
   if (isPlan(price)) {
     return planSentence(
       { ...price, installments: price.installments! },
@@ -200,6 +202,12 @@ export function priceTerms(
     return `${trialDays} days free, ${then}, cancel any time`;
   }
   return `${then}, cancel any time`;
+}
+
+/** "12 months of access." for a one-payment price with dated access; null when the buyer keeps it. */
+export function accessLength(months: number | null | undefined): string | null {
+  if (!months || months < 1) return null;
+  return `${months} month${months === 1 ? "" : "s"} of access.`;
 }
 
 /** What the card is charged the moment this is bought. */
@@ -233,6 +241,7 @@ export function priceSummary(price: OfferPrice, currency: string): string {
   }
   const terms = priceTerms(price, currency);
   if (!terms) return `${head}${priceLabel(price, currency)}, one-time`;
+  if (price.billingType !== "recurring") return `${head}${priceLabel(price, currency)}, one payment. ${terms}`;
   return `${head}${priceLabel(price, currency)}, ${terms}`;
 }
 

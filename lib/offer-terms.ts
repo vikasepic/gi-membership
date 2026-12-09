@@ -1,6 +1,7 @@
 import type { BillingType, Interval } from "@/lib/types";
 import { isPlan, planSentence } from "@/lib/payment-plans";
 import { money } from "@/lib/money";
+import { accessLength } from "@/lib/offer-prices";
 
 /**
  * The line under a membership price that says the charge out loud.
@@ -20,6 +21,8 @@ export function membershipTerms(
     /** With `currency`, a first payment larger than the rest (0101). */
     firstPaymentCents?: number | null;
     accessEndsWithTerm?: boolean | null;
+    /** A one-payment price whose access lasts this many months (0102). */
+    accessMonths?: number | null;
     currency?: string;
   },
   price: string,
@@ -47,7 +50,9 @@ export function membershipTerms(
     };
   }
   if (offer.billingType === "one_time" || !offer.interval) {
-    return { suffix: null, terms: "One-time payment. Yours to keep." };
+    // Dated access is not theirs to keep, and this line must never say so.
+    const length = accessLength(offer.accessMonths);
+    return { suffix: null, terms: length ? `One payment. ${length}` : "One-time payment. Yours to keep." };
   }
   const trial = offer.trialDays ?? 0;
   return {

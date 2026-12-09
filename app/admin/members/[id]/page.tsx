@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireViewer, adminEmails } from "@/lib/admin-guard";
 import { listProductOptions, listOfferOptions } from "@/lib/admin";
 import { accessForMember } from "@/lib/members";
+import { datedAccessNote } from "@/lib/dated-access-words";
 import { activityFor } from "@/lib/member-activity";
 import { shortDateTime } from "@/lib/dates";
 import { loadMoneyData } from "@/lib/money-data";
@@ -181,7 +182,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               <ul className="mt-2 flex flex-col gap-1.5 text-sm">
                 {access.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-2">
-                    <span>{a.label} <span className="text-xs text-muted">{a.status}{a.granted ? " · granted" : ""}</span></span>
+                    <span>{a.label} <span className="text-xs text-muted">{a.status}{a.granted ? " · granted" : ""}{datedAccessNote(a, data.now) ? ` · ${datedAccessNote(a, data.now)}` : ""}</span></span>
                     {canEdit && a.status !== "canceled" && (
                       <form action={revokeAccessAction}>
                         <input type="hidden" name="ownershipId" value={a.id} />
