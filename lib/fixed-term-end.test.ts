@@ -124,6 +124,31 @@ describe("what the owner reads on the member page", () => {
     expect(subView(rowOf(leaving), "x").state).toBe("cancelling");
   });
 
+  it("a term the member cancelled early says when access ends, never that anything is kept", () => {
+    // Found in review: cancel-at-period-end clears the term's own end date,
+    // and the line fell through to "keeps access; nothing to cancel" beside a
+    // pill reading "cancelling".
+    const leaving = subView(rowOf(raw({ cancel_at_period_end: true, cancel_at: "2027-01-20T10:00:00+00:00" })), "x");
+    expect(leaving.state).toBe("cancelling");
+    expect(afterThat(leaving)).toBe("access ends 20 Jan 2027");
+    const gone = subView(
+      rowOf(raw({ status: "canceled", paid_invoices: 4, ended_at: "2027-04-20T10:00:00+00:00", cancel_at: "2027-04-20T10:00:00+00:00" })),
+      "x",
+    );
+    expect(gone.state).toBe("cancelled");
+    expect(afterThat(gone)).toBe("access ended 20 Apr 2027");
+    for (const v of [leaving, gone]) expect(afterThat(v)).not.toContain("keeps");
+  });
+
+  it("a keep-access plan somebody stopped early does not promise they keep it", () => {
+    const plan = { access_ends_with_term: false, installments: 3, amount_cents: 90000, paid_total_cents: 90000 };
+    const leaving = subView(rowOf(raw({ ...plan, cancel_at_period_end: true, cancel_at: "2027-01-20T10:00:00+00:00" })), "x");
+    expect(leaving.state).toBe("cancelling");
+    expect(afterThat(leaving)).toBeNull();
+    const gone = subView(rowOf(raw({ ...plan, status: "canceled", ended_at: "2027-01-20T10:00:00+00:00" })), "x");
+    expect(afterThat(gone)).toBeNull();
+  });
+
   it("says what happens after for each kind, and nothing for an ordinary subscription", () => {
     const plan = raw({ access_ends_with_term: false, installments: 3, amount_cents: 90000, paid_total_cents: 90000 });
     expect(afterThat(subView(rowOf(plan), "x"))).toBe("keeps access; nothing to cancel");

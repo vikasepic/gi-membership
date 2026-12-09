@@ -15,8 +15,12 @@ alter table offer_prices
   add column if not exists first_payment_cents integer,
   add column if not exists access_ends_with_term boolean not null default false;
 
+-- Dropped first so the file can be run again: it is applied to production by
+-- hand, and a run that stopped half-way has to be repeatable.
+alter table offer_prices drop constraint if exists offer_prices_first_payment;
 alter table offer_prices add constraint offer_prices_first_payment
   check (first_payment_cents is null or (billing_type = 'recurring' and first_payment_cents > price_cents));
+alter table offer_prices drop constraint if exists offer_prices_term_needs_count;
 alter table offer_prices add constraint offer_prices_term_needs_count
   check (not access_ends_with_term or installments is not null);
 

@@ -49,6 +49,8 @@ export type SubView = {
   canceledAt: string | null;
   /** A fixed term: the day access ends, or ended. Null for anything else. */
   accessEndsAt?: string | null;
+  /** A fixed term (0101), whatever state it is in. */
+  term?: boolean;
   paidInvoices: number;
   paidTotalCents: number;
   firstPaidAt: string | null;
@@ -61,10 +63,19 @@ export type SubView = {
  */
 export function afterThat(s: SubView): string | null {
   if (!s.installments) return null;
-  if (s.accessEndsAt) {
-    return `${s.state === "term ended" ? "access ended" : "access ends"} ${dateWithYear(s.accessEndsAt)}`;
+  // A fixed term never keeps anything, in any state: running, cancelled
+  // early or finished, the only thing to say is when access ends or ended.
+  if (s.term) {
+    if (!s.accessEndsAt) return null;
+    const over = s.state === "term ended" || s.state === "cancelled" || s.state === "trial cancelled" || s.state === "trial ended";
+    return `${over ? "access ended" : "access ends"} ${dateWithYear(s.accessEndsAt)}`;
   }
-  return s.state === "paid off" ? "paid in full, keeps access" : "keeps access; nothing to cancel";
+  if (s.state === "paid off") return "paid in full, keeps access";
+  // Only while the plan is running its course. One somebody stopped early is
+  // a cancellation, and the lines above this one already say so.
+  return s.state === "paying" || s.state === "past due" || s.state === "on trial" || s.state === "free access"
+    ? "keeps access; nothing to cancel"
+    : null;
 }
 
 export type NextEvent = { what: "trial ends" | "renews" | "next payment" | "cancels"; at: string; name: string; amountCents?: number | null; currency?: string };
@@ -205,7 +216,10 @@ export function subView(s: SubscriptionRow, name: string): SubView {
     nextChargeNote: nextChargeAt ? s.nextChargeNote : null,
     cancelsAt,
     canceledAt: s.canceledAt,
-    accessEndsAt: term ? (s.planEndsAt ?? s.endedAt ?? null) : null,
+    // The term's own end; or, when the member cancelled early, the day that
+    // takes effect (cancel-at-period-end clears the term's own date, rowOf).
+    accessEndsAt: term ? (s.planEndsAt ?? cancelsAt ?? s.endedAt ?? null) : null,
+    term,
     paidInvoices: s.paidInvoices,
     paidTotalCents: s.paidTotalCents,
     firstPaidAt: s.firstPaidAt,

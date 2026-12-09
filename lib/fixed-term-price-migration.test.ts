@@ -35,6 +35,15 @@ describe("the fixed-term price migration", () => {
     expect(SQL()).toContain("ended_reason text");
   });
 
+  it("can be run twice: it is applied to production by hand, and a run that stopped half-way must be repeatable", () => {
+    // `add column if not exists` is repeatable and `add constraint` is not,
+    // so each constraint is dropped-if-there first (found in review).
+    for (const name of ["offer_prices_first_payment", "offer_prices_term_needs_count"]) {
+      expect(SQL()).toContain(`drop constraint if exists ${name}`);
+      expect(SQL().indexOf(`drop constraint if exists ${name}`)).toBeLessThan(SQL().indexOf(`add constraint ${name}`));
+    }
+  });
+
   it("leaves product prices alone: these settings are for offers", () => {
     expect(SQL()).not.toContain("product_prices");
   });
