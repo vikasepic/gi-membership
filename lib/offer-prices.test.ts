@@ -298,3 +298,38 @@ describe("what a price charges today, by shape", () => {
     expect(chargeNowCents(price)).toBe(cents);
   });
 });
+
+describe("what a price with a first payment and a term says", () => {
+  const term = (first: number) => ({
+    ...newOfferPrice("f"),
+    billingType: "recurring" as const,
+    interval: "month" as const,
+    installments: 12,
+    priceCents: 15000,
+    firstPaymentCents: first,
+    accessEndsWithTerm: true,
+  });
+
+  it.each([
+    [150000, "$1,500"],
+    [165000, "$1,650"],
+  ])("a first payment of %i", (cents, first) => {
+    const sentence = `${first} today, then 11 monthly payments of $150. 12 months of access.`;
+    expect(priceTerms(term(cents), "usd")).toBe(sentence);
+    expect(priceSummary(term(cents), "usd")).toBe(sentence);
+    expect(priceLabel(term(cents), "usd")).toBe(`${first} + 11 × $150`);
+  });
+
+  it("keeps the admin's label in front of the summary", () => {
+    expect(priceSummary({ ...term(150000), label: "Founders" }, "usd")).toBe(
+      "Founders — $1,500 today, then 11 monthly payments of $150. 12 months of access.",
+    );
+  });
+
+  it("a plain keep-access plan reads as it always has", () => {
+    const plan = { ...newOfferPrice("p"), billingType: "recurring" as const, interval: "month" as const, installments: 3, priceCents: 19900 };
+    expect(priceSummary(plan, "usd")).toBe("3 × $199 monthly ($597 total)");
+    expect(priceTerms(plan, "usd")).toBe("3 monthly payments of $199, then it's yours");
+    expect(priceLabel(plan, "usd")).toBe("3 × $199");
+  });
+});

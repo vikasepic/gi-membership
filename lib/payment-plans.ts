@@ -42,16 +42,46 @@ export function cadenceWords(p: { interval: string | null; intervalCount: number
  * took the trial away.
  */
 export function planSentence(
-  p: { installments: number; interval: string | null; intervalCount: number; trialDays: number | null },
+  p: {
+    installments: number;
+    interval: string | null;
+    intervalCount: number;
+    trialDays: number | null;
+    accessEndsWithTerm?: boolean | null;
+  },
   amount: string,
   couponTrialDays: number | null = null,
+  /** The first payment, formatted, when it differs from the rest: "$1,500". */
+  first: string | null = null,
 ): string {
   const { adverb, every } = cadenceWords(p);
-  const body = adverb
-    ? `${p.installments} ${adverb} payments of ${amount}, then it's yours`
-    : `${p.installments} payments of ${amount} ${every}, then it's yours`;
+  // With a first payment said on its own, the count is what follows it.
+  const n = first ? p.installments - 1 : p.installments;
+  const payments = n === 1 ? "payment" : "payments";
+  const counted = adverb ? `${n} ${adverb} ${payments} of ${amount}` : `${n} ${payments} of ${amount} ${every}`;
+  const opening = first ? `${first} today, then ${counted}` : counted;
+  // How it ends is the difference between the two kinds. A fixed term says
+  // how long access lasts; anything else is the buyer's to keep.
+  let body = `${opening}, then it's yours`;
+  if (p.accessEndsWithTerm) {
+    const { count, unit } = termLength(p);
+    body = `${opening}. ${count} ${unit}${count === 1 ? "" : "s"} of access.`;
+  }
   const trial = couponTrialDays ?? p.trialDays;
   return trial && trial > 0 ? `${trial} days free, then ${body}` : body;
+}
+
+/**
+ * How long a term lasts: the number of payments times how often they come.
+ * A length, never a date: the day access ends is Stripe's to say.
+ */
+export function termLength(p: {
+  installments: number;
+  interval: string | null;
+  intervalCount?: number | null;
+}): { count: number; unit: string } {
+  const every = Math.max(1, Math.round(p.intervalCount || 1));
+  return { count: p.installments * every, unit: p.interval ?? "month" };
 }
 
 const LIVE = new Set(["active", "trialing", "past_due"]);

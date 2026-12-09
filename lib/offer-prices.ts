@@ -148,6 +148,10 @@ export function priceLabel(price: OfferPrice, currency: string): string {
   const amount = money(price.priceCents, currency);
   if (price.billingType !== "recurring") return amount;
   // A plan is a count, not a term: "3 × $199" says what the buyer commits to.
+  // With a first payment the count is what follows it: "$1,500 + 11 × $150".
+  if (isPlan(price) && price.firstPaymentCents != null) {
+    return `${money(price.firstPaymentCents, currency)} + ${price.installments! - 1} × ${amount}`;
+  }
   if (isPlan(price)) return `${price.installments} × ${amount}`;
   return `${amount}/${everyLabel(price)}`;
 }
@@ -174,7 +178,12 @@ export function priceTerms(
 ): string | null {
   if (price.billingType !== "recurring") return null;
   if (isPlan(price)) {
-    return planSentence({ ...price, installments: price.installments! }, money(price.priceCents, currency), couponTrialDays);
+    return planSentence(
+      { ...price, installments: price.installments! },
+      money(price.priceCents, currency),
+      couponTrialDays,
+      price.firstPaymentCents != null ? money(price.firstPaymentCents, currency) : null,
+    );
   }
   const then = `then ${money(price.priceCents, currency)} every ${everyLabel(price)}`;
   const trialDays = couponTrialDays ?? price.trialDays;
@@ -203,6 +212,11 @@ export function priceSummary(price: OfferPrice, currency: string): string {
   const head = price.label.trim() ? `${price.label.trim()} — ` : "";
   // With the total: the admin is the one person who needs to see that
   // 3 × $199 is $597, not $497 spread out.
+  // A first payment or a fixed term has more to say than a count and a total:
+  // the sentence the buyer reads is the summary.
+  if (isPlan(price) && (price.firstPaymentCents != null || price.accessEndsWithTerm)) {
+    return `${head}${priceTerms(price, currency)}`;
+  }
   if (isPlan(price)) {
     const n = price.installments!;
     const { adverb, every } = cadenceWords(price);

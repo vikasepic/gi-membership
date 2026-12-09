@@ -45,3 +45,19 @@ describe("membership terms on a plan", () => {
     expect(r.suffix).toBe("/month");
   });
 });
+
+describe("a fixed term with a first payment on the storefront", () => {
+  it("has no suffix after the figure, and the whole arrangement as its terms", () => {
+    expect(
+      membershipTerms(
+        { billingType: "recurring", interval: "month", intervalCount: 1, trialDays: null, installments: 12, firstPaymentCents: 150000, accessEndsWithTerm: true, currency: "usd" },
+        "$150",
+      ),
+    ).toEqual({ suffix: null, terms: "$1,500 today, then 11 monthly payments of $150. 12 months of access." });
+  });
+
+  it("a plain plan keeps its count as the suffix", () => {
+    const t = membershipTerms({ billingType: "recurring", interval: "month", intervalCount: 1, trialDays: null, installments: 3 }, "$199");
+    expect(t).toEqual({ suffix: " × 3", terms: "3 monthly payments of $199, then it's yours" });
+  });
+});

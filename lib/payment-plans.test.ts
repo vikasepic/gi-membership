@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isPlan, planSentence, planOutcome, endsWithTerm } from "@/lib/payment-plans";
+import { isPlan, planSentence, planOutcome, endsWithTerm, termLength } from "@/lib/payment-plans";
 
 describe("what a plan is", () => {
   it("is a recurring price with instalments, and nothing else", () => {
@@ -48,5 +48,55 @@ describe("which plans end access when they end", () => {
     expect(endsWithTerm({ billingType: "recurring", installments: 12 })).toBe(false);
     expect(endsWithTerm({ billingType: "recurring", installments: null, accessEndsWithTerm: true })).toBe(false);
     expect(endsWithTerm({ billingType: "one_time", installments: null, accessEndsWithTerm: true })).toBe(false);
+  });
+});
+
+describe("what a term says before it is bought", () => {
+  const TERM = { installments: 12, interval: "month", intervalCount: 1, trialDays: null, accessEndsWithTerm: true };
+
+  it.each(["$1,500", "$1,650"])("a term whose first payment is %s", (first) => {
+    expect(planSentence(TERM, "$150", null, first)).toBe(
+      `${first} today, then 11 monthly payments of $150. 12 months of access.`,
+    );
+  });
+
+  it("a term with no first payment counts all twelve", () => {
+    expect(planSentence(TERM, "$150")).toBe("12 monthly payments of $150. 12 months of access.");
+  });
+
+  it("never says it is theirs at the end, because it is not", () => {
+    expect(planSentence(TERM, "$150", null, "$1,500")).not.toContain("yours");
+  });
+
+  it("a keep-access plan with a first payment is still theirs at the end", () => {
+    expect(planSentence({ ...TERM, accessEndsWithTerm: false }, "$150", null, "$1,500")).toBe(
+      "$1,500 today, then 11 monthly payments of $150, then it's yours",
+    );
+  });
+
+  it("one payment after the first is one payment", () => {
+    expect(planSentence({ ...TERM, installments: 2, accessEndsWithTerm: false }, "$150", null, "$300")).toBe(
+      "$300 today, then 1 monthly payment of $150, then it's yours",
+    );
+  });
+
+  it("a term billed every 2 months says its length in months", () => {
+    expect(planSentence({ ...TERM, installments: 6, intervalCount: 2 }, "$300", null, "$1,500")).toBe(
+      "$1,500 today, then 5 payments of $300 every 2 months. 12 months of access.",
+    );
+  });
+
+  it("a term of one unit is singular", () => {
+    expect(planSentence({ ...TERM, installments: 2, interval: "year" }, "$900")).toBe(
+      "2 yearly payments of $900. 2 years of access.",
+    );
+  });
+});
+
+describe("how long a term lasts", () => {
+  it("is the count times the interval, a length and never a date", () => {
+    expect(termLength({ installments: 12, interval: "month", intervalCount: 1 })).toEqual({ count: 12, unit: "month" });
+    expect(termLength({ installments: 6, interval: "month", intervalCount: 2 })).toEqual({ count: 12, unit: "month" });
+    expect(termLength({ installments: 3, interval: null })).toEqual({ count: 3, unit: "month" });
   });
 });

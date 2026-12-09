@@ -199,7 +199,8 @@ export default async function OfferCheckoutPage({
           // Only where there is one way to pay. With several, the plan cards
           // on the other half are the price and a headline figure beside them
           // is a second answer to the same question.
-          priceLabel={ways.length === 1 ? money(ways[0].priceCents, offer.currency) : null}
+          // The first payment when there is one: it is what they pay today.
+          priceLabel={ways.length === 1 ? money(ways[0].firstPaymentCents ?? ways[0].priceCents, offer.currency) : null}
           // A one-time price has no terms to state, with or without a code —
           // which is the whole of what `priceTerms` returns null for.
           priceCaption={

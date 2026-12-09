@@ -1,5 +1,5 @@
 import { money } from "@/lib/money";
-import { livePrices, type OfferPrice } from "@/lib/offer-prices";
+import { livePrices, priceTerms, type OfferPrice } from "@/lib/offer-prices";
 import { cadenceWords, isPlan } from "@/lib/payment-plans";
 
 /**
@@ -20,9 +20,12 @@ export function planMoney(offer: {
   return {
     compareAtLabel: offer.compareAtCents ? money(offer.compareAtCents, offer.currency) : null,
     planLabel: plan
-      ? adverb
-        ? `${plan.installments} ${adverb} payments of ${amount}`
-        : `${plan.installments} payments of ${amount} ${every}`
+      ? // A first payment or a fixed term: the count alone would misstate it.
+        plan.firstPaymentCents != null || plan.accessEndsWithTerm
+        ? priceTerms(plan, offer.currency)
+        : adverb
+          ? `${plan.installments} ${adverb} payments of ${amount}`
+          : `${plan.installments} payments of ${amount} ${every}`
       : null,
   };
 }

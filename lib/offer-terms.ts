@@ -1,5 +1,6 @@
 import type { BillingType, Interval } from "@/lib/types";
 import { isPlan, planSentence } from "@/lib/payment-plans";
+import { money } from "@/lib/money";
 
 /**
  * The line under a membership price that says the charge out loud.
@@ -16,22 +17,32 @@ export function membershipTerms(
     intervalCount?: number | null;
     trialDays: number | null;
     installments?: number | null;
+    /** With `currency`, a first payment larger than the rest (0101). */
+    firstPaymentCents?: number | null;
+    accessEndsWithTerm?: boolean | null;
+    currency?: string;
   },
   price: string,
 ): { suffix: string | null; terms: string } {
   // A plan: the count where the interval would go, and the whole arrangement
   // as the terms. "3 monthly payments" is the sentence; "/month" would lie.
   if (isPlan(offer)) {
+    const first = offer.firstPaymentCents != null ? money(offer.firstPaymentCents, offer.currency ?? "usd") : null;
     return {
-      suffix: ` × ${offer.installments}`,
+      // "$150 × 12" beside a $1,500 first payment would be a wrong sum, so a
+      // first payment drops the suffix and lets the sentence carry it.
+      suffix: first ? null : ` × ${offer.installments}`,
       terms: planSentence(
         {
           installments: offer.installments!,
           interval: offer.interval,
           intervalCount: offer.intervalCount ?? 1,
           trialDays: offer.trialDays,
+          accessEndsWithTerm: offer.accessEndsWithTerm,
         },
         price,
+        null,
+        first,
       ),
     };
   }
