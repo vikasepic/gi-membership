@@ -11,6 +11,11 @@
 - After each work session: run /wrap (updates this Work log, the vault and graphify).
 
 ## Work log (newest first, one line per session)
+- 2026-12-09 Founders 2027 pricing live in stages, each checked before the next: a declined first charge no longer sells anything (a93c4ea); a price can take a first payment and end access with its term (ea36399, 0101 by hand first); one payment for a set number of months, ended by the 5-minute sweep (262ca8c, 0102 by hand first). Founders sales page rebuilt and matched on the LOCAL store only (`tmp-fs/`, offer key founders-2027); Circle access designed, not built; pending: Founders offer + product in production, save the page there as a draft, a live test purchase, term-ended tag id, Circle tokens (Admin V2 + Headless Auth), store credit for January, page copy still says 12 months / $3,300 / Save $300 in places
+- 2026-12-07 A payment plan ending is not a cancellation, and a sale's own first invoice is no longer booked again as a renewal (c541254); one duplicate renewal order removed in production (backup in tmp-gp/backup)
+- 2026-12-01 Page editor keeps its section list and section bar on screen (f1af013)
+- 2026-11-24 Five redesigned sales pages (gp-*) saved to production as DRAFTS, 59 pictures uploaded; unpublished, the owner publishes in the builder
+- 2026-11-18 Journeys and the read-only login (a99ce02, 0100); sign-in links work in whichever browser opens them and are spent by a button, not by opening (38e52d0, f1c2b96)
 - 2026-11-10 Course Access tab, Subscriptions page (Trials+Renewals folded in), View as on every page, and admin "Change email" in place everywhere (34ab10b, 0099 applied by hand): login, store rows, all three apps, Stripe, AC, notice to both addresses; Lisa Gu moved to lisa@renucoaching.ca incl. orders; Funnel App + Book Writer endpoints verified live 10 Nov; pending: spec doc edit uncommitted, Lisa's Stripe customer email + AC tag move by hand, keep/revert 993e095 unanswered
 - 2026-11-04 An app can ask the store whether an email still has access: POST /api/apps/entitlement/lookup, scoped by the caller's own secret, built on the same union the push uses
 - 2026-10-28 Page builder canvas holds a page's pinned blocks so a fixed nav cannot cover Save
