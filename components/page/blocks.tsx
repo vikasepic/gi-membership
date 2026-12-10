@@ -1,4 +1,4 @@
-import { blockRendersNothing, oneOf, styleFor, type Block, type Device } from "@/lib/blocks";
+import { blockRendersNothing, oneOf, propsFor, styleFor, type Block, type Device } from "@/lib/blocks";
 import { PriceChoice } from "@/components/page/price-choice";
 import { StickyBarBlock } from "@/components/page/sticky-bar-block";
 import { chosenPrices, priceLabel, type OfferPrice } from "@/lib/offer-prices";
@@ -42,6 +42,7 @@ import {
   timelineVars,
   deviceVars,
   anyDeviceSets,
+  cardTextGapPerDevice,
   PRICING_VARS,
   PRICECARD_VARS,
 } from "@/lib/block-style";
@@ -1602,7 +1603,12 @@ function Inner({
       // The gap between a card's title and its body. Unset keeps exactly what
       // each layout already drew — the two differ, and a single new default
       // here would move every card block on the site.
-      const textGap = p.cardTextGap != null ? num(p.cardTextGap, 6) : null;
+      // A gap that differs by device is read from the block's stylesheet on a
+      // page (see CARD_TEXT_GAP_VARS); the canvas draws one width, so it takes
+      // that width's own number.
+      const gapAt = at ? propsFor(block, at).cardTextGap : p.cardTextGap;
+      const gapVar = !at && cardTextGapPerDevice(block);
+      const textGap = gapAt != null ? num(gapAt, 6) : null;
 
       /**
        * A shelf that scrolls says it scrolls.
@@ -1656,11 +1662,11 @@ function Inner({
                   // before this control existed renders the identical markup —
                   // which the golden test checks byte for byte, and caught when
                   // this first shipped as an inline `marginTop: 8`.
-                  className={`${textGap == null ? "mt-2 " : ""}text-[0.9rem] leading-relaxed`}
+                  className={`${textGap == null && !gapVar ? "mt-2 " : ""}text-[0.9rem] leading-relaxed`}
                   style={{
                     color: cardBodyInk,
                     paddingLeft: numbered ? "1.9rem" : 0,
-                    ...(textGap == null ? {} : { marginTop: textGap }),
+                    ...(gapVar ? { marginTop: "var(--card-text-gap, .5rem)" } : textGap == null ? {} : { marginTop: textGap }),
                     ...cardBodyType,
                   }}
                 >
@@ -1732,7 +1738,7 @@ function Inner({
                   color: cardTitleInk,
                   fontSize: "1.02rem",
                   marginTop: numbered && !circle ? ".45rem" : 0,
-                  marginBottom: textGap ?? ".4rem",
+                  marginBottom: gapVar ? "var(--card-text-gap, .4rem)" : (textGap ?? ".4rem"),
                   ...type,
                   ...cardTitleType,
                 }}

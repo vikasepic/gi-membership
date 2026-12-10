@@ -1285,7 +1285,7 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
       // Labelled by the two things it separates rather than by the box it is
       // in, because "Text gap" in a panel that already has three gaps says
       // nothing about which one it moves.
-      { kind: "number", key: "cardTextGap", label: "Title to text", min: 0, max: 48, step: 1, unit: "px", hint: "Unset follows the skin." },
+      { kind: "number", key: "cardTextGap", label: "Title to text", min: 0, max: 48, step: 1, unit: "px", hint: "Unset follows the skin.", responsive: true },
 
       group("Heading above the cards"),
       // The face is filled in from the site's own fonts — see FONT_KEYS.

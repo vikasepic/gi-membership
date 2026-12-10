@@ -1017,6 +1017,7 @@ export function blockRules(block: Block, theme: BandTheme): string {
 
   if (block.type === "row") out.push(...rowRules(block, sel, theme));
   if (block.type === "cards" || block.type === "stats") out.push(...cardsRules(block, sel));
+  if (block.type === "cards" && cardTextGapPerDevice(block)) out.push(...deviceVarRules(block, sel, CARD_TEXT_GAP_VARS));
   if (block.type === "timeline") out.push(...deviceVarRules(block, sel, TIMELINE_VARS));
   if (block.type === "pricing") out.push(...deviceVarRules(block, sel, PRICING_VARS));
   if (block.type === "pricecard") out.push(...deviceVarRules(block, sel, PRICECARD_VARS), ...pricecardButtonRules(block, sel));
@@ -1308,6 +1309,20 @@ export const TIMELINE_VARS: VarMap = [
 
 export function timelineVars(block: Block, device: Device): Record<string, string> {
   return deviceVars(block, device, TIMELINE_VARS);
+}
+
+/**
+ * A card's title-to-text gap, when a tablet or a phone has its own.
+ *
+ * One number for every width stays the inline number it always was (the
+ * golden card markup depends on it); the variable exists only for a block
+ * whose narrower width really differs.
+ */
+export const CARD_TEXT_GAP_VARS: VarMap = [["--card-text-gap", "cardTextGap"]];
+
+export function cardTextGapPerDevice(block: Block): boolean {
+  const wide = block.props.cardTextGap ?? null;
+  return (["tablet", "mobile"] as const).some((d) => (propsFor(block, d).cardTextGap ?? null) !== wide);
 }
 
 /** The price table. Null by default, so nothing is emitted until somebody sets one. */
