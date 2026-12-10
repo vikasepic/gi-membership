@@ -1433,3 +1433,36 @@ neither of which any unit test of the sentence itself could see.
 `lib/checkout.ts` (`grantOfferOwnership`), `lib/subscription-sync.ts`
 (`markTermEnded`), `lib/term-ended.integration.test.ts`,
 `components/checkout/offer-first-payment.test.tsx`.
+
+## A setting the editor offers and the page never reads (10 Dec 2026)
+
+Porting the Founders 2027 sales page from modules and their settings. Three
+things cost a round each, and none of them failed a test.
+
+A buy button's Background, Label colour, Corner, Size and Full width did
+nothing: a button set to Buy is drawn by the page's own buy link, and the
+block's settings never reached it. 185 live buy buttons carried settings that
+had never applied, 64 of them worked around with Custom CSS. "Use this
+block's look" now hands the settings to the link, and it is off unless set,
+because switching it on for all 185 at once would have repainted pages nobody
+was looking at.
+
+A control flagged `responsive` writes a value per device, and the page drew
+the desktop's value at every width: the list's "Between lines" and the
+button's Full width, after the countdown and the card gap the same week. The
+list's is fixed only for a list with a line between its items or a label
+column: eight live lists on /o/90-day-ai hold phone gaps that have never
+applied, and a plain list keeps drawing the desktop's until the owner says
+otherwise (`iconlistGapPerDevice`).
+
+Rows nest two deep and no deeper (`MAX_DEPTH`), and `normalizeBlocks` drops a
+third level without a word: a row inside a card inside a section row saved
+as an empty row. The page's own "nothing lost" check caught it, twice.
+
+Rules: a control must be read on the page for the block it is offered on,
+at the width it is offered at; when adding `responsive: true`, grep the
+renderer for the prop and confirm it does not read `block.props` alone. A
+fix that would change what a live page draws is opt-in. And a generator that
+builds pages checks that every word it was given is still there after
+`normalizeBlocks`. `lib/block-style.ts` (`buyButtonRules`, `buttonWidthRules`,
+`iconlistVarsAt`), `components/page/look-settings.test.tsx`.

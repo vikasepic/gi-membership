@@ -7,6 +7,7 @@ import {
   CHECKOUT_TYPES,
   STOREFRONT_TYPES,
   clearAt,
+  iconlistHasLabels,
   propsFor,
   renderedStyle,
   setAt,
@@ -153,6 +154,13 @@ const PARAGRAPH_GAP: Control = style({
   hint: "Space between paragraphs. Unset keeps the default.",
 });
 
+// Bold text's own colour and weight. Beside the block's Typography on the
+// blocks that hold inline bold: text, headings and lists.
+const BOLD: Control[] = [
+  style({ kind: "color", key: "strongColor", label: "Bold colour", hint: "Unset keeps bold text the colour of the text around it." }),
+  style({ kind: "number", key: "strongWeight", label: "Bold weight", min: 100, max: 900, step: 100, hint: "Unset keeps the browser's bold." }),
+];
+
 /**
  * Where the block's box sits — one object, listed in two tabs.
  *
@@ -232,12 +240,12 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         options: [["h1", "H1"], ["h2", "H2"], ["h3", "H3"], ["h4", "H4"], ["h5", "H5"], ["h6", "H6"]],
       },
     ],
-    style: [...TYPOGRAPHY, BALANCE],
+    style: [...TYPOGRAPHY, ...BOLD, BALANCE],
   },
 
   text: {
     content: [{ kind: "richtext", key: "html", label: "Text" }],
-    style: [...TYPOGRAPHY, PARAGRAPH_GAP, BALANCE],
+    style: [...TYPOGRAPHY, ...BOLD, PARAGRAPH_GAP, BALANCE],
   },
 
   image: {
@@ -288,7 +296,14 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         hint: "An outline button is the one for a reader who is not ready yet — it must not compete with the buy.",
         options: [["solid", "Solid"], ["outline", "Outline"]],
       },
-      { kind: "toggle", key: "fullWidth", label: "Full width" },
+      { kind: "toggle", key: "fullWidth", label: "Full width", responsive: true },
+      {
+        kind: "toggle",
+        key: "ownLook",
+        label: "Use this block's look",
+        hint: "Draws the page's buy button with this block's colour, corner, padding, type and width. Off keeps the store's own button.",
+        when: (b) => b.props.action === "buy",
+      },
     ],
     style: [
       group("Layout"),
@@ -318,6 +333,7 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         item: [
           { key: "text", label: "Line", kind: "text" },
           { key: "image", label: "Its own mark", kind: "image" },
+          { key: "label", label: "Label", kind: "text" },
         ],
         addLabel: "Add a line",
       },
@@ -356,7 +372,20 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
       { kind: "number", key: "iconGap", label: "Mark to text", min: 0, max: 48, step: 1, unit: "px", responsive: true, when: (b) => b.props.marker !== "none" },
       group("Lines"),
       { kind: "number", key: "gap", label: "Between lines", min: 0, max: 48, step: 1, unit: "px", responsive: true },
+      { kind: "toggle", key: "divider", label: "Line between items", hint: "A hairline over every item but the first. The gap is split around it." },
+      { kind: "color", key: "dividerColor", label: "Line colour", hint: "Unset uses the band's hairline.", when: (b) => b.props.divider === true },
+      // A line with a label is drawn in two columns: the label, then the mark
+      // and the words. Shown once any line has one.
+      group("Labels"),
+      { kind: "number", key: "labelWidth", label: "Label column", min: 0, max: 90, step: 1, unit: "%", responsive: true, hint: "The label's share of the line. 0 sets the label over the text.", when: iconlistHasLabels },
+      { kind: "number", key: "labelGap", label: "Label to text", min: 0, max: 96, step: 1, unit: "px", responsive: true, when: iconlistHasLabels },
+      { kind: "select", key: "labelFont", label: "Label font", options: [["", "Page default"]], when: iconlistHasLabels },
+      { kind: "number", key: "labelSize", label: "Label size", min: 8, max: 64, step: 1, unit: "px", when: iconlistHasLabels },
+      { kind: "number", key: "labelLineHeight", label: "Label line height", min: 0.9, max: 2.4, step: 0.05, when: iconlistHasLabels },
+      { kind: "select", key: "labelWeight", label: "Label weight", options: [["", "Inherit"], ...["400", "500", "600", "700", "800"].map((w) => [w, w] as [string, string])], when: iconlistHasLabels },
+      { kind: "color", key: "labelColor", label: "Label colour", when: iconlistHasLabels },
       ...TYPOGRAPHY,
+      ...BOLD,
     ],
   },
 
@@ -890,6 +919,7 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         options: [["curly", "Curly \u201c \u201d"], ["straight", 'Straight " "'], ["none", "None"]],
         hint: "The marks around each quote. Match the approved copy: a design written with straight quotes should show straight ones.",
       },
+      { kind: "toggle", key: "quoteItalic", label: "Italic quote", hint: "Slants the quote. The name and role stay upright." },
       {
         kind: "toggle",
         key: "avatars",
@@ -1007,6 +1037,7 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
       { kind: "number", key: "lineWidth", label: "Line thickness", min: 0, max: 8, step: 1, unit: "px", responsive: true },
       { kind: "number", key: "rail", label: "Line from the left", min: 20, max: 300, step: 1, unit: "px", responsive: true, hint: "Where the line runs. The dots sit on it." },
       { kind: "color", key: "dotColor", label: "Dot colour" },
+      { kind: "color", key: "lastDotColor", label: "Last dot colour", hint: "Unset keeps the last dot the colour of the rest." },
       { kind: "number", key: "dotSize", label: "Dot size", min: 0, max: 40, step: 1, unit: "px", responsive: true },
       { kind: "number", key: "dotTop", label: "Dot from the top", min: 0, max: 80, step: 1, unit: "px", responsive: true, hint: "Of each entry. Move it to sit beside the date." },
       group("Spacing"),

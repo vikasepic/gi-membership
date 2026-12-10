@@ -287,6 +287,13 @@ export type BlockStyle = {
    * heading breaks where its box ends by default, see components/page/blocks.tsx.
    */
   balance: boolean;
+  /**
+   * The colour and weight of bold text (`strong`, `b`) inside this block. Null
+   * leaves bold as the block's own ink at the browser's bold, which is what
+   * every block saved before this had.
+   */
+  strongColor: string | null;
+  strongWeight: number | null;
   color: string | null;
   background: Background;
   radius: number;
@@ -512,6 +519,8 @@ export const baseStyle = (over: Partial<BlockStyle> = {}): BlockStyle => ({
   transform: "none",
   paragraphGap: null,
   balance: false,
+  strongColor: null,
+  strongWeight: null,
   color: null,
   background: emptyBackground(),
   radius: 0,
@@ -560,7 +569,10 @@ const DEFAULT_PROPS: Record<BlockType, Record<string, unknown>> = {
   // `action: "buy"` hands the label to the page's own buy control — a link on
   // the offer's sales page, a one-click accept after checkout. The label stays
   // editable; the money path never is.
-  button: { text: "Get instant access", link: "", fullWidth: false, variant: "solid", action: "link" },
+  //
+  // `ownLook` lets the block's own colour, corner, padding, type and width
+  // reach that control (lib/block-style.ts, buyButtonRules). Off by default.
+  button: { text: "Get instant access", link: "", fullWidth: false, variant: "solid", action: "link", ownLook: false },
   // `gap` was doing two jobs — the space between lines AND the space between a
   // mark and its words — so neither could be set. `iconGap` is the second one.
   iconlist: {
@@ -573,6 +585,17 @@ const DEFAULT_PROPS: Record<BlockType, Record<string, unknown>> = {
     gap: 8,
     iconGap: 10,
     iconColor: null,
+    divider: false,
+    dividerColor: null,
+    // A line's `label` is drawn in a column of its own. Its share of the line
+    // (0: over the text) and the space beside it are per device.
+    labelWidth: 0,
+    labelGap: 16,
+    labelFont: "",
+    labelSize: null,
+    labelLineHeight: null,
+    labelWeight: "",
+    labelColor: null,
   },
   // `avatars` starts off, and that is "as it was" rather than a preference: a
   // slide keeps its photograph when the style is switched away from Portrait,
@@ -604,6 +627,7 @@ const DEFAULT_PROPS: Record<BlockType, Record<string, unknown>> = {
     // for a design whose approved copy uses straight quotes (Foundations
     // Weekend, 22 Oct 2026); none is for a quote that carries its own.
     quoteMarks: "curly",
+    quoteItalic: false,
     // The speaker's name and what they do, and how either one looks. Same
     // shape as the cards block's own spacing settings: null size, empty
     // weight, null colour, and every one meaning "whatever the skin already
@@ -684,6 +708,7 @@ const DEFAULT_PROPS: Record<BlockType, Record<string, unknown>> = {
     dotSize: 15,
     dotTop: 10,
     dotColor: "#c8653d",
+    lastDotColor: null,
     itemGap: 20,
     eyebrowSize: 18,
     eyebrowWeight: "700",
@@ -1422,6 +1447,8 @@ function normalizeStyle(v: unknown): BlockStyle {
       return n !== null && n >= 0 && n <= 120 ? n : null;
     })(),
     balance: v.balance === true,
+    strongColor: colorOrNull(v.strongColor),
+    strongWeight: nullableNum(v.strongWeight),
     color: colorOrNull(v.color),
     background: normalizeBackground(v.background),
     radius: num(v.radius, d.radius),
@@ -1929,6 +1956,12 @@ export function setColumnCount(block: Block, count: number): Block {
   };
   for (const device of ["tablet", "mobile"] as const) out = clearAt(out, device, "widths", "props");
   return out;
+}
+
+/** Whether any line of a list carries a label, the sign it is drawn in two columns. */
+export function iconlistHasLabels(block: Block): boolean {
+  const items = block.props.items;
+  return Array.isArray(items) && items.some((i) => typeof (i as { label?: unknown })?.label === "string" && (i as { label: string }).label.trim() !== "");
 }
 
 /**

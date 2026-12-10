@@ -1,4 +1,4 @@
-import { blockRendersNothing, oneOf, propsFor, styleFor, type Block, type Device } from "@/lib/blocks";
+import { blockRendersNothing, iconlistHasLabels, oneOf, propsFor, styleFor, type Block, type Device } from "@/lib/blocks";
 import { PriceChoice } from "@/components/page/price-choice";
 import { StickyBarBlock } from "@/components/page/sticky-bar-block";
 import { chosenPrices, priceLabel, type OfferPrice } from "@/lib/offer-prices";
@@ -44,6 +44,9 @@ import {
   anyDeviceSets,
   cardTextGapPerDevice,
   countdownPerDevice,
+  buttonFullPerDevice,
+  iconlistGapPerDevice,
+  iconlistVarsAt,
   PRICING_VARS,
   PRICECARD_VARS,
 } from "@/lib/block-style";
@@ -1018,7 +1021,10 @@ function Inner({
       // An outline button carries the band's text colour on the band itself,
       // so it reads as the quieter of the two without needing its own palette.
       const outline = str(p.variant) === "outline";
-      const full = bool(p.fullWidth);
+      // Per device: the canvas draws the width being edited; a page whose
+      // widths disagree reads the block's variables (buttonWidthRules).
+      const full = bool((at ? propsFor(block, at) : p).fullWidth);
+      const fullVar = !at && buttonFullPerDevice(block);
       // The pill carries whatever the block's background says — a colour, or a
       // gradient. It used to take `c.fill` alone, which is one flat colour, so
       // a two-colour button could only be had through Custom CSS with an
@@ -1036,8 +1042,8 @@ function Inner({
         // became block-level and stayed exactly as wide as its label — and a
         // block-level box ignores the wrapper's text-align, which is why Align
         // did nothing either. Inline-block is what lets Align work at all.
-        display: full ? "block" : "inline-block",
-        width: full ? "100%" : undefined,
+        display: fullVar ? "var(--btn-d)" : full ? "block" : "inline-block",
+        width: fullVar ? "var(--btn-w)" : full ? "100%" : undefined,
         textAlign: "center",
         // The pill's own size. BUTTON_CLASS carries the built-in px-7 py-3 and
         // keeps it while nothing has been set; a number typed in the panel
@@ -1137,17 +1143,58 @@ function Inner({
           </svg>
         );
       };
+      // A hairline between items: the gap becomes padding either side of it,
+      // so the words keep their distance and the line sits in the middle.
+      const lined = bool(p.divider) && str(p.layout) !== "inline";
+      // The gap between lines. One number for every width is that number,
+      // inline, as it always was. A width with its own reads the block's
+      // variable on a page, and is its own number on the builder canvas.
+      const perDevice = iconlistGapPerDevice(block);
+      const gapVar = !at && perDevice;
+      const gapPx = num((at && perDevice ? propsFor(block, at) : p).gap, 8);
+      const half = gapVar ? "calc(var(--il-gap) / 2)" : gapPx / 2;
+      const lineCss = (i: number): React.CSSProperties =>
+        lined
+          ? {
+              ...(i > 0 ? { borderTop: `1px solid ${str(p.dividerColor) || c.rule}`, paddingTop: half } : {}),
+              ...(i < items.length - 1 ? { paddingBottom: half } : {}),
+            }
+          : {};
+      // A label on any line makes every line two columns: the label, then the
+      // mark and the words. How wide, and whether it stacks, is per device and
+      // so arrives as variables (lib/block-style.ts, iconlistVarsAt).
+      const labelled = iconlistHasLabels(block);
+      const labelCss: React.CSSProperties = {
+        ...(str(p.labelFont) ? { fontFamily: familyToken(str(p.labelFont)) } : {}),
+        ...(partType(p.labelSize, p.labelWeight, p.labelColor) ?? {}),
+        ...(p.labelLineHeight == null ? {} : { lineHeight: num(p.labelLineHeight, 1.4) }),
+      };
       return (
         <ul
           className={`flex list-none p-0 ${str(p.layout) === "inline" ? "flex-row flex-wrap" : "flex-col"}`}
-          style={{ gap: `${num(p.gap, 8)}px`, color: c.fg, ...type }}
+          style={{
+            gap: lined ? "0px" : gapVar ? "var(--il-gap)" : `${gapPx}px`,
+            color: c.fg,
+            ...type,
+            ...(at ? (iconlistVarsAt(block, at) as React.CSSProperties) : {}),
+          }}
         >
-          {items.map((item, i) => (
-            <li key={i} className="flex items-start" style={{ gap: `${iconGap}px` }}>
-              {markFor(item)}
-              <Inline html={str(item.text)} />
-            </li>
-          ))}
+          {items.map((item, i) =>
+            labelled ? (
+              <li key={i} className="grid items-center" style={{ gridTemplateColumns: "var(--il-cols)", gap: "var(--il-label-gap)", ...lineCss(i) }}>
+                <Inline html={str(item.label)} style={labelCss} />
+                <span className="flex items-start" style={{ gap: `${iconGap}px` }}>
+                  {markFor(item)}
+                  <Inline html={str(item.text)} />
+                </span>
+              </li>
+            ) : (
+              <li key={i} className="flex items-start" style={{ gap: `${iconGap}px`, ...lineCss(i) }}>
+                {markFor(item)}
+                <Inline html={str(item.text)} />
+              </li>
+            ),
+          )}
         </ul>
       );
     }
@@ -1164,6 +1211,7 @@ function Inner({
       // to take the opacity class off too — 70% of the colour somebody picked
       // is not the colour somebody picked.
       const nameCss = partType(p.nameSize, p.nameWeight, p.nameColor);
+      const quoteSlant: React.CSSProperties = bool(p.quoteItalic) ? { fontStyle: "italic" } : {};
       const roleCss = partType(p.roleSize, p.roleWeight, p.roleColor);
       const mute = (base: string, css: React.CSSProperties | null) =>
         css?.color ? base.replace(/ opacity-\d+/, "") : base;
@@ -1241,7 +1289,7 @@ function Inner({
                     </span>
                     <p
                       className="mt-3 mb-0 text-[0.95rem] leading-snug"
-                      style={{ color: overInk, ...type, whiteSpace: "pre-line" }}
+                      style={{ color: overInk, ...type, ...quoteSlant, whiteSpace: "pre-line" }}
                     >
                       {withLineBreaks(str(item.quote))}
                     </p>
@@ -1303,7 +1351,7 @@ function Inner({
                   {str(item.result)}
                 </p>
               )}
-              <p className="m-0" style={type}>
+              <p className="m-0" style={{ ...type, ...quoteSlant }}>
                 <span style={{ whiteSpace: "pre-line" }}>
                   {QUOTE_MARKS[str(p.quoteMarks, "curly")]?.[0] ?? "\u201c"}
                   {withLineBreaks(str(item.quote))}
@@ -1799,10 +1847,11 @@ function Inner({
                     top: "var(--tl-dot-top)",
                     width: "var(--tl-dot)",
                     height: "var(--tl-dot)",
-                    background: str(p.dotColor) || "currentColor",
+                    background: (i === items.length - 1 && str(p.lastDotColor)) || str(p.dotColor) || "currentColor",
                   }}
                 />
-                <div className="text-center" style={{ paddingTop: "var(--tl-num-top)" }}>
+                {/* `relative`: the dot is positioned and would paint over a number set inside it. */}
+                <div className="relative text-center" style={{ paddingTop: "var(--tl-num-top)" }}>
                   {str(it.label) && (
                     <Inline as="span" className="block" style={{ fontSize: "var(--tl-eyebrow)", lineHeight: 1, ...line("eyebrow") }} html={str(it.label)} />
                   )}

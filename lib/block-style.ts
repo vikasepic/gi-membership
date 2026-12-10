@@ -9,6 +9,7 @@ import {
   columnAsBlock,
   columnWidths,
   hasOverride,
+  iconlistHasLabels,
   oneOf,
   ownTypography,
   propsFor,
@@ -1022,6 +1023,9 @@ export function blockRules(block: Block, theme: BandTheme): string {
   if (block.type === "timeline") out.push(...deviceVarRules(block, sel, TIMELINE_VARS));
   if (block.type === "pricing") out.push(...deviceVarRules(block, sel, PRICING_VARS));
   if (block.type === "pricecard") out.push(...deviceVarRules(block, sel, PRICECARD_VARS), ...pricecardButtonRules(block, sel));
+  if (block.type === "button") out.push(...buttonWidthRules(block, sel), ...buyButtonRules(block, sel, theme));
+  if (block.type === "iconlist") out.push(...iconlistRules(block, sel));
+  out.push(...strongRules(block, sel));
 
   // After the frame and the per-device boxes, so `display:none` wins on source
   // order against whatever `display` those set — and before the custom CSS,
@@ -1422,3 +1426,139 @@ function pricecardButtonRules(block: Block, sel: string): string[] {
   if (decl.length === 0) return [];
   return [`${sel} [data-pc-cta] a,${sel} [data-pc-cta] > span{${decl.join(";")}}`];
 }
+
+/**
+ * Whether a tablet or a phone draws its own space between a list's lines.
+ *
+ * Only for a list with a line between its items or a label column, both new
+ * on 10 Dec 2026. A plain list still draws the desktop's gap at every width,
+ * on the page and on the canvas alike, as it always has: eight live lists
+ * (all on /o/90-day-ai, 34 / 24 / 18) hold narrower gaps that have never
+ * applied, and reading them would tighten a live sales page nobody has
+ * looked at. Dropping the first line here switches it on for every list;
+ * that is the owner's call.
+ */
+export function iconlistGapPerDevice(block: Block): boolean {
+  if (block.props.divider !== true && !iconlistHasLabels(block)) return false;
+  return (["tablet", "mobile"] as const).some((d) => (propsFor(block, d).gap ?? null) !== (block.props.gap ?? null));
+}
+
+/**
+ * A list's numbers that differ by width, as custom properties.
+ *
+ * The gap between lines only once a narrower width has its own: one number for
+ * every width stays the inline number it always was. The label column always,
+ * when there are labels: `labelWidth` is the label's share of the line, and 0
+ * sets the label over the text.
+ */
+export function iconlistVarsAt(block: Block, device: Device): Record<string, string> {
+  const p = propsFor(block, device);
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const out: Record<string, string> = {};
+  if (iconlistGapPerDevice(block)) out["--il-gap"] = `${n(p.gap) ?? 8}px`;
+  if (iconlistHasLabels(block)) {
+    const w = Math.max(0, Math.min(90, n(p.labelWidth) ?? 0));
+    // Rounded: 100 less a share with decimals is not always a short number.
+    out["--il-cols"] = w > 0 ? `minmax(0,${w}fr) minmax(0,${Math.round((100 - w) * 1000) / 1000}fr)` : "minmax(0,1fr)";
+    out["--il-label-gap"] = `${n(p.labelGap) ?? 16}px`;
+  }
+  return out;
+}
+
+function iconlistRules(block: Block, sel: string): string[] {
+  let wider = iconlistVarsAt(block, "desktop");
+  const out = Object.keys(wider).length > 0 ? [`${sel}{${declare(wider)}}`] : [];
+  for (const device of ["tablet", "mobile"] as const) {
+    const here = iconlistVarsAt(block, device);
+    const changed = Object.fromEntries(Object.entries(here).filter(([k, v]) => wider[k] !== v));
+    if (Object.keys(changed).length > 0) out.push(`@media (max-width:${DEVICE_MAX[device]}px){${sel}{${declare(changed)}}}`);
+    wider = here;
+  }
+  return out;
+}
+
+/** One rule per width, each narrower one holding only what it changes. */
+function perDeviceRules(selector: string, cssAt: (device: Device) => CSSProperties): string[] {
+  let wider = cssAt("desktop");
+  const first = ruleFor(selector, wider);
+  const out = first ? [first] : [];
+  for (const device of ["tablet", "mobile"] as const) {
+    const here = cssAt(device);
+    const changed = ruleFor(selector, diff(here, wider));
+    if (changed) out.push(`@media (max-width:${DEVICE_MAX[device]}px){${changed}}`);
+    wider = here;
+  }
+  return out;
+}
+
+/**
+ * Bold text inside a block, when the block gives it a colour or weight of its
+ * own. Named on the tag because bold otherwise inherits the paragraph's ink.
+ */
+function strongRules(block: Block, sel: string): string[] {
+  return perDeviceRules(`${sel} :where(strong,b)`, (device) => {
+    const s = styleFor(block, device);
+    return { ...(s.strongColor ? { color: s.strongColor } : {}), ...(s.strongWeight ? { fontWeight: s.strongWeight } : {}) };
+  });
+}
+
+/** Whether a tablet or a phone has its own Full width on a button. */
+export function buttonFullPerDevice(block: Block): boolean {
+  return (["tablet", "mobile"] as const).some((d) => (propsFor(block, d).fullWidth === true) !== (block.props.fullWidth === true));
+}
+
+/**
+ * A link button's Full width, when a narrower width has its own.
+ *
+ * The pill's width is an inline style, which no media query outranks, so a
+ * button whose widths disagree reads two variables instead. One answer for
+ * every width keeps the inline value it always had.
+ */
+function buttonWidthRules(block: Block, sel: string): string[] {
+  if (!buttonFullPerDevice(block)) return [];
+  const at = (device: Device): Record<string, string> =>
+    propsFor(block, device).fullWidth === true ? { "--btn-d": "block", "--btn-w": "100%" } : { "--btn-d": "inline-block", "--btn-w": "auto" };
+  let wider = at("desktop");
+  const out = [`${sel}{${declare(wider)}}`];
+  for (const device of ["tablet", "mobile"] as const) {
+    const here = at(device);
+    if (here["--btn-w"] !== wider["--btn-w"]) out.push(`@media (max-width:${DEVICE_MAX[device]}px){${sel}{${declare(here)}}}`);
+    wider = here;
+  }
+  return out;
+}
+
+/**
+ * A buy button drawn from its block's own settings.
+ *
+ * The control is the page's real buy link, rendered by the page and handed
+ * in, so the block reaches it from outside the way the price card does
+ * (pricecardButtonRules). Only when `ownLook` is on: 185 buy buttons were live
+ * on 10 Dec 2026 with settings that had never reached the link, and switching
+ * them all on at once would repaint pages nobody was looking at.
+ *
+ * The first link only. An offer with a second price draws it as an outlined
+ * link beside the first, and that one keeps the band's ink.
+ */
+function buyButtonRules(block: Block, sel: string, theme: BandTheme): string[] {
+  if (block.props.action !== "buy" || block.props.ownLook !== true) return [];
+  const full = (device: Device) => propsFor(block, device).fullWidth === true;
+  const link = perDeviceRules(`${sel} [data-buy] a:first-child`, (device) => {
+    const s = styleFor(block, device);
+    return {
+      ...(s.background.type !== "none" ? backgroundCss(s.background, theme) : {}),
+      ...(s.color ? { color: s.color } : {}),
+      ...(s.radius ? { borderRadius: `${s.radius}px` } : {}),
+      ...(dimIsZero(s.padding) ? {} : { padding: dimCss(s.padding) }),
+      ...typographyCss(s),
+      // Centred, as the block's own pill is: a full-width link would otherwise
+      // set its words against the left edge.
+      textAlign: "center" as const,
+      ...(full(device) ? { width: "100%" } : {}),
+    };
+  });
+  // The link sits in an inline span; full width needs that span to be a box.
+  const wrap = perDeviceRules(`${sel} [data-buy]`, (device) => (full(device) ? { display: "block" } : {}));
+  return [...link, ...wrap];
+}
+
