@@ -34,6 +34,9 @@ same PR — that is how the next person's Claude avoids your mistake.
   what you changed. `npx vitest run | grep … && git push` pushes a red suite —
   grep exits 0 when it finds the failure line. `set -o pipefail`, or run the
   suite bare and check `$?`.
+- **Run `npm run lint` before every push as well.** CI runs it first, and one
+  lint error fails the run before a single test. Vitest and `tsc` do not see
+  what it sees: a function named `use…` outside a component is a hooks error.
 - **Stripe is LIVE in production.** Local is test mode. The Stripe account is
   shared with five other apps — their charges dominate the payments list;
   filter on `metadata["store_created"]:"true"`.

@@ -9,7 +9,7 @@ import {
   reconcileCircle,
   releaseCircleAccess,
   syncCircleAccess,
-  useCircleAccount,
+  switchCircleAccount,
 } from "@/lib/circle-sync";
 
 const canRun = !!process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -469,7 +469,7 @@ describe.skipIf(!canRun)("Circle access (integration)", () => {
       await syncCircleAccess(userId); // made a second, empty account for the checkout email
       const duplicate = memberId();
       const real = join(OTHER_EMAIL, [777]);
-      const res = await useCircleAccount(userId, ` ${OTHER_EMAIL.toUpperCase()} `);
+      const res = await switchCircleAccount(userId, ` ${OTHER_EMAIL.toUpperCase()} `);
       expect(res).toEqual({ ok: true, memberId: real });
       expect(inCircle(duplicate)).toEqual([]);
       expect(inCircle(real)).toEqual([501, 502, 777]);
@@ -485,7 +485,7 @@ describe.skipIf(!canRun)("Circle access (integration)", () => {
       await own({ product: productB });
       await syncCircleAccess(userId);
       const before = memberId();
-      expect(await useCircleAccount(userId, "nobody@example.test")).toEqual({ ok: false, error: "Circle has no member with that email." });
+      expect(await switchCircleAccount(userId, "nobody@example.test")).toEqual({ ok: false, error: "Circle has no member with that email." });
       expect(inCircle(before)).toEqual([502]);
     });
   });

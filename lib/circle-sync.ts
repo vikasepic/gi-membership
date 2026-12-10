@@ -284,7 +284,8 @@ export async function releaseCircleAccess(userId: string): Promise<void> {
  * one, and the sync adds the groups there. Nothing is deactivated or deleted;
  * the empty duplicate is for staff to tidy in Circle if they want to.
  */
-export async function useCircleAccount(userId: string, email: string): Promise<{ ok: true; memberId: number } | { ok: false; error: string }> {
+// Not named use…: the linter reads that as a React hook and fails the build.
+export async function switchCircleAccount(userId: string, email: string): Promise<{ ok: true; memberId: number } | { ok: false; error: string }> {
   if (!circleEnabled()) return { ok: false, error: "Circle is not connected." };
   const wantedEmail = email.trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(wantedEmail)) return { ok: false, error: "Enter the email they use in Circle." };

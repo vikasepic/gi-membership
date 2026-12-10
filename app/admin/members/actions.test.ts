@@ -20,7 +20,7 @@ const circle = vi.hoisted(() => ({
   use: vi.fn(async (_id: string, _email: string): Promise<{ ok: true; memberId: number } | { ok: false; error: string }> => ({ ok: true, memberId: 77 })),
 }));
 vi.mock("@/lib/circle", () => ({ circleEnabled: () => circle.enabled }));
-vi.mock("@/lib/circle-sync", () => ({ syncCircleAccess: circle.sync, useCircleAccount: circle.use, releaseCircleAccess: async () => {} }));
+vi.mock("@/lib/circle-sync", () => ({ syncCircleAccess: circle.sync, switchCircleAccount: circle.use, releaseCircleAccess: async () => {} }));
 
 const { toggleViewerAction, circleCheckAction, circleAccountAction } = await import("@/app/admin/members/actions");
 const form = (o: Record<string, string>) => {
