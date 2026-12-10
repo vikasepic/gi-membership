@@ -43,6 +43,7 @@ import {
   deviceVars,
   anyDeviceSets,
   cardTextGapPerDevice,
+  countdownPerDevice,
   PRICING_VARS,
   PRICECARD_VARS,
 } from "@/lib/block-style";
@@ -664,8 +665,13 @@ function Inner({
           ? { one: str(p[one], dOne) || dOne, many: str(p[many], dMany) || dMany }
           : { one: dOne, many: dMany };
 
-      const gap = num(p.boxGap, 10);
-      const boxPad = num(p.boxPadding, 14);
+      // Box numbers that differ by device come from the block's stylesheet on
+      // a page (see countdownRules); the canvas draws one width, so it takes
+      // that width's own numbers.
+      const sized = at ? propsFor(block, at) : p;
+      const cdVars = !at && countdownPerDevice(block);
+      const gap = cdVars ? "var(--cd-gap)" : num(sized.boxGap, 10);
+      const boxPad = cdVars ? "var(--cd-pad)" : num(sized.boxPadding, 14);
       const fill = str(p.boxBackground);
 
       return (
@@ -722,7 +728,7 @@ function Inner({
               // Unset follows the band's own panel, so a countdown dropped on a
               // navy band is not a white box nobody asked for.
               background: fill || c.fill,
-              minWidth: num(p.boxMinWidth, 0) > 0 ? num(p.boxMinWidth, 0) : "3.5em",
+              minWidth: cdVars ? "var(--cd-min)" : num(sized.boxMinWidth, 0) > 0 ? num(sized.boxMinWidth, 0) : "3.5em",
               ...(num(p.boxBorderWidth, 0) > 0
                 ? { border: `${num(p.boxBorderWidth, 0)}px solid ${str(p.boxBorderColor) || c.rule}` }
                 : {}),
@@ -736,7 +742,7 @@ function Inner({
             },
             digit: {
               fontFamily: str(p.digitFont) ? familyToken(str(p.digitFont)) : undefined,
-              fontSize: p.digitSize != null ? num(p.digitSize, 34) : "2rem",
+              fontSize: cdVars ? "var(--cd-digit)" : sized.digitSize != null ? num(sized.digitSize, 34) : "2rem",
               fontWeight: str(p.digitWeight) ? Number(str(p.digitWeight)) : 700,
               color: str(p.digitColor) || c.fg,
               ...(p.digitLineHeight != null ? { lineHeight: num(p.digitLineHeight, 1) } : {}),
@@ -744,7 +750,7 @@ function Inner({
             },
             label: {
               fontFamily: str(p.labelFont) ? familyToken(str(p.labelFont)) : undefined,
-              fontSize: p.labelSize != null ? num(p.labelSize, 12) : "0.72rem",
+              fontSize: cdVars ? "var(--cd-label)" : sized.labelSize != null ? num(sized.labelSize, 12) : "0.72rem",
               fontWeight: str(p.labelWeight) ? Number(str(p.labelWeight)) : undefined,
               color: str(p.labelColor) || theme.muted,
               ...(str(p.labelCase) ? { textTransform: str(p.labelCase) as "uppercase" } : {}),

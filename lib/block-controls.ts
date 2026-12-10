@@ -437,7 +437,7 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
       { kind: "number", key: "boxRadius", label: "Corner", min: 0, max: 60, step: 1, unit: "px" },
       { kind: "number", key: "boxBorderWidth", label: "Border", min: 0, max: 12, step: 1, unit: "px" },
       { kind: "color", key: "boxBorderColor", label: "Border colour", when: (b) => Number(b.props.boxBorderWidth ?? 0) > 0 },
-      { kind: "number", key: "boxMinWidth", label: "Least wide", min: 0, max: 240, step: 1, unit: "px", hint: "0 lets each box fit its digits. A number keeps them equal as the numbers change." },
+      { kind: "number", key: "boxMinWidth", label: "Least wide", min: 0, max: 240, step: 1, unit: "px", responsive: true, hint: "0 lets each box fit its digits. A number keeps them equal as the numbers change." },
       { kind: "number", key: "boxShadowY", label: "Shadow drop", min: -40, max: 40, step: 1, unit: "px" },
       { kind: "number", key: "boxShadowBlur", label: "Shadow blur", min: 0, max: 80, step: 1, unit: "px" },
       { kind: "color", key: "boxShadowColor", label: "Shadow colour", when: (b) => Number(b.props.boxShadowBlur ?? 0) > 0 || Number(b.props.boxShadowY ?? 0) !== 0 },

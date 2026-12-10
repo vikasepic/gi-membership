@@ -1018,6 +1018,7 @@ export function blockRules(block: Block, theme: BandTheme): string {
   if (block.type === "row") out.push(...rowRules(block, sel, theme));
   if (block.type === "cards" || block.type === "stats") out.push(...cardsRules(block, sel));
   if (block.type === "cards" && cardTextGapPerDevice(block)) out.push(...deviceVarRules(block, sel, CARD_TEXT_GAP_VARS));
+  if (block.type === "countdown") out.push(...countdownRules(block, sel));
   if (block.type === "timeline") out.push(...deviceVarRules(block, sel, TIMELINE_VARS));
   if (block.type === "pricing") out.push(...deviceVarRules(block, sel, PRICING_VARS));
   if (block.type === "pricecard") out.push(...deviceVarRules(block, sel, PRICECARD_VARS), ...pricecardButtonRules(block, sel));
@@ -1323,6 +1324,50 @@ export const CARD_TEXT_GAP_VARS: VarMap = [["--card-text-gap", "cardTextGap"]];
 export function cardTextGapPerDevice(block: Block): boolean {
   const wide = block.props.cardTextGap ?? null;
   return (["tablet", "mobile"] as const).some((d) => (propsFor(block, d).cardTextGap ?? null) !== wide);
+}
+
+/**
+ * The countdown's box numbers, when a tablet or a phone has its own.
+ *
+ * The editor offered these per device and the page drew the desktop's at every
+ * width. One set for every width stays inline, as it always was; the variables
+ * exist only for a block whose narrower width really differs. Every one has a
+ * value at every width (an unset one is the default the markup used), so the
+ * markup needs no fallback.
+ */
+const COUNTDOWN_KEYS = ["boxGap", "boxPadding", "boxMinWidth", "digitSize", "labelSize"] as const;
+
+export function countdownPerDevice(block: Block): boolean {
+  return (["tablet", "mobile"] as const).some((d) => {
+    const here = propsFor(block, d);
+    return COUNTDOWN_KEYS.some((k) => (here[k] ?? null) !== (block.props[k] ?? null));
+  });
+}
+
+export function countdownVarsAt(block: Block, device: Device): Record<string, string> {
+  const p = propsFor(block, device);
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const min = n(p.boxMinWidth) ?? 0;
+  return {
+    "--cd-gap": `${n(p.boxGap) ?? 10}px`,
+    "--cd-pad": `${n(p.boxPadding) ?? 14}px`,
+    "--cd-min": min > 0 ? `${min}px` : "3.5em",
+    "--cd-digit": n(p.digitSize) === null ? "2rem" : `${n(p.digitSize)}px`,
+    "--cd-label": n(p.labelSize) === null ? "0.72rem" : `${n(p.labelSize)}px`,
+  };
+}
+
+function countdownRules(block: Block, sel: string): string[] {
+  if (!countdownPerDevice(block)) return [];
+  let wider = countdownVarsAt(block, "desktop");
+  const out = [`${sel}{${declare(wider)}}`];
+  for (const device of ["tablet", "mobile"] as const) {
+    const here = countdownVarsAt(block, device);
+    const changed = Object.fromEntries(Object.entries(here).filter(([k, v]) => wider[k] !== v));
+    if (Object.keys(changed).length > 0) out.push(`@media (max-width:${DEVICE_MAX[device]}px){${sel}{${declare(changed)}}}`);
+    wider = here;
+  }
+  return out;
 }
 
 /** The price table. Null by default, so nothing is emitted until somebody sets one. */
