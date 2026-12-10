@@ -10,11 +10,11 @@ const state = vi.hoisted(() => ({
   target: { memberId: 77, landing: "founders-2027" } as { memberId: number; landing: string | null } | null,
   base: "https://home.example.test" as string | null,
   token: "ticket-abc" as string | Error,
-  asked: [] as (string | null)[],
+  asked: [] as { productId?: string | null; offerId?: string | null }[],
   errors: [] as Record<string, unknown>[],
 }));
 vi.mock("@/lib/view-as", () => ({ viewer: async () => state.user }));
-vi.mock("@/lib/circle-sync", () => ({ communityTarget: async (_u: string, p: string | null) => (state.asked.push(p), state.target) }));
+vi.mock("@/lib/circle-sync", () => ({ communityTarget: async (_u: string, pick: { productId?: string | null; offerId?: string | null }) => (state.asked.push(pick), state.target) }));
 vi.mock("@/lib/circle", () => ({
   communityUrl: () => state.base,
   memberToken: async () => {
@@ -26,7 +26,8 @@ vi.mock("@/lib/errors", () => ({ recordError: async (e: Record<string, unknown>)
 
 const { GET } = await import("@/app/(store)/community/route");
 const PRODUCT = "4ed6267c-e2a5-421c-95df-9641b1933f51";
-const get = (query = `?p=${PRODUCT}`) => GET(new Request(`https://container.internal/community${query}`));
+const OFFER = "00cbf8c6-b718-4053-9f2d-beb9d2953b2e";
+const get = (query = `?p=${PRODUCT}`, headers: Record<string, string> = {}) => GET(new Request(`https://container.internal/community${query}`, { headers }));
 
 beforeEach(() => {
   state.user = { id: "u1", viewingAs: false };
@@ -44,7 +45,25 @@ describe("opening the community", () => {
     expect(res.headers.get("location")).toBe("https://home.example.test/session/cookies?access_token=ticket-abc&redirect_path=%2Fc%2Ffounders-2027");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(state.asked).toEqual([PRODUCT]);
+    expect(state.asked).toEqual([{ productId: PRODUCT, offerId: null }]);
+  });
+
+  it("opens from an offer the same way", async () => {
+    const res = await get(`?o=${OFFER}`);
+    expect(res.status).toBe(303);
+    expect(state.asked).toEqual([{ productId: null, offerId: OFFER }]);
+    state.user = null;
+    expect((await get(`?o=${OFFER}`)).headers.get("location")).toBe(`/login?next=${encodeURIComponent(`/community?o=${OFFER}`)}`);
+  });
+
+  it("makes no ticket for a prefetch: only a press signs anyone in", async () => {
+    const prefetches: Record<string, string>[] = [{ "next-router-prefetch": "1" }, { "sec-purpose": "prefetch;prerender" }, { purpose: "prefetch" }];
+    for (const headers of prefetches) {
+      const res = await get(undefined, headers);
+      expect(res.status).toBe(204);
+      expect(res.headers.get("location")).toBeNull();
+    }
+    expect(state.asked).toEqual([]);
   });
 
   it("lands on the community's home when the product names no space", async () => {

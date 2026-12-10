@@ -92,6 +92,13 @@ same PR — that is how the next person's Claude avoids your mistake.
   added there, and a page on the list calls `requireViewer()` itself. Nothing
   that writes ever does: every action and write route keeps `requireAdmin()`,
   which a viewer never passes.
+- **Circle access is `lib/circle-sync.ts` and nothing else.** Groups sit on
+  a product, or on an offer that gives no product; never read them off a
+  product row's `offer_id`. The store only removes a group it added
+  (`circle_grants.ours`), and nothing may ever delete, ban or deactivate a
+  Circle member: that cancels what Circle bills them for. A new way to give
+  or take access needs no Circle call of its own (the five-minute sweep
+  finds it), but call `syncCircleAccess(userId)` if it should be instant.
 - **After any deploy, a tab left open breaks on its next navigation** (404 or
   a dead link). Hard-refresh before debugging. `deploymentId` in
   `next.config.ts` is what makes that a reload instead of a 404 — keep it.

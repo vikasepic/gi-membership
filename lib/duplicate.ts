@@ -12,6 +12,11 @@
  * because a duplicate is NOT the same product to Stripe — two records sharing
  * one Stripe object means the first sale through either rewrites the other's,
  * and neither would look wrong until it did.
+ *
+ * The Circle groups and landing space because a copy is usually the start of
+ * the NEXT program: carrying them would put next year's buyers into this
+ * year's community with nothing on screen saying so. A copy opens no
+ * community until someone ticks one.
  */
 export const DROPPED_COLUMNS = [
   "id",
@@ -21,6 +26,8 @@ export const DROPPED_COLUMNS = [
   "stripe_price_id_test",
   "stripe_product_id_live",
   "stripe_price_id_live",
+  "circle_access_group_ids",
+  "circle_landing_space",
 ] as const satisfies readonly string[];
 
 /** The source row minus what a copy never inherits, with `over` on top. */

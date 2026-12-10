@@ -1,4 +1,5 @@
 import "server-only";
+import { purchaseOpensCommunity } from "@/lib/circle-sync";
 import { createServiceClient } from "@/lib/supabase/server";
 import { publicCoverUrl } from "@/lib/media";
 import { getSettingsOrDefaults } from "@/lib/settings";
@@ -152,6 +153,7 @@ export async function sendPostPurchaseIfDue(orderId: string): Promise<Sent> {
     firstName: firstNameOf(profile?.username as string | null),
     products,
     settings: conf,
+    community: await purchaseOpensCommunity(productIds, offerIds),
   });
 
   await sendEmail(order.email as string, mail, {

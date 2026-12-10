@@ -1559,16 +1559,29 @@ Migration 0103 (10 Dec 2026).
   community" link lands on; null is the community's home. Both are written
   only when the product form carried its Circle section (`toRow`,
   `lib/admin.ts`), so a save made without it cannot empty them.
+- `offers.circle_access_group_ids` and `offers.circle_landing_space`: the
+  same two, read ONLY for an offer held on an ownership row with no product
+  (it gives courses, an app, or the community alone). An offer that gives a
+  product stores none (`toOfferRow`): a product's row is one per person and
+  its `offer_id` is whichever offer wrote it last, so groups read off the
+  offer there would be dropped by a second offer or a staff grant.
 - `circle_members (user_id pk, community_member_id bigint)`: which Circle
   member a store user is. Kept so a change of email here does not lose them.
-- `circle_grants (user_id, access_group_id, pk both)`: the groups THIS STORE
-  added. `syncCircleAccess` (`lib/circle-sync.ts`) only ever removes a group
-  that has a row here; a group the member already held is never recorded.
+- `circle_grants (user_id, access_group_id, ours boolean, pk first two)`: the
+  groups recorded for the member. `ours = true`: this store added it, and
+  removes it when access ends. `ours = false`: the member was already in it
+  when the store came to add it; remembered so the question is not asked
+  again, and never removed in Circle.
+- `circle_sync_due(p_limit)`: who is out of step (groups named by live access
+  against groups recorded, either way round), for the five-minute sweep
+  (`reconcileCircle`). Skips anyone whose `circle_sync` retry is still running
+  or gave up less than a day ago. Execute is service-role only.
 
 Both tables are service-role only (revoked from `anon` and `authenticated`,
-RLS on, no policies). Apply it before the image that reads it:
-`PRODUCT_COLUMNS` (`lib/store.ts`) selects the two product columns on every
-read of a product. Spec:
+RLS on, no policies). A duplicated product or offer does not inherit the
+Circle columns (`DROPPED_COLUMNS`, `lib/duplicate.ts`). Apply it before the
+image that reads it: `PRODUCT_COLUMNS` and `OFFER_COLUMNS` (`lib/store.ts`)
+select the columns on every read of a product or an offer. Spec:
 `docs/superpowers/specs/2026-12-09-circle-access-design.md`.
 
 ---

@@ -113,6 +113,14 @@ export type Offer = {
    * rather than as "none". Sent to the app on every provision call.
    */
   grantChannels: string[];
+  /**
+   * The Circle access groups this offer opens, and where its community link
+   * lands. Only read for an offer that gives NO product (courses, an app, or
+   * the community alone): a product's groups sit on the product. See
+   * lib/circle-sync.ts for why.
+   */
+  circleAccessGroupIds: number[];
+  circleLandingSpace: string | null;
   billingType: BillingType;
   interval: Interval | null;
   intervalCount: number | null;

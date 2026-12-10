@@ -16,6 +16,8 @@ import { setViewAsCookie } from "@/lib/view-as";
 import { redirect } from "next/navigation";
 import { createServiceClient } from "@/lib/supabase/server";
 import { changeMemberEmail, describeEmailChange } from "@/lib/email-change";
+import { syncCircleAccess, useCircleAccount } from "@/lib/circle-sync";
+import { circleEnabled } from "@/lib/circle";
 
 /**
  * One sentence for any mix of outcomes.
@@ -108,6 +110,37 @@ export async function grantAccessAction(
       ? `Granted ${out.granted} of ${out.granted + out.failed.length} — the rest failed: ${out.failed.map((f) => f.error).join("; ")}`
       : `Granted ${out.granted}.`,
   };
+}
+
+/**
+ * Ask Circle whether the member is still in every group they should have,
+ * and put them back where they are not. The everyday sync does not ask: it
+ * trusts its own record, which a change made by hand in Circle goes around.
+ */
+export async function circleCheckAction(_prev: MemberActionState, formData: FormData): Promise<MemberActionState> {
+  await requireAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  if (!userId) return { error: "Missing member." };
+  if (!circleEnabled()) return { error: "Circle is not connected." };
+  try {
+    await syncCircleAccess(userId, { verify: true, queueOnFailure: false });
+  } catch (e) {
+    return { error: `Circle could not be updated: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  revalidatePath(`/admin/members/${userId}`);
+  return { message: "Checked. Their Circle groups match what they hold here." };
+}
+
+/** Point the member at the Circle account they really use, by its email. See useCircleAccount. */
+export async function circleAccountAction(_prev: MemberActionState, formData: FormData): Promise<MemberActionState> {
+  await requireAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  const email = String(formData.get("circleEmail") ?? "");
+  if (!userId) return { error: "Missing member." };
+  const out = await useCircleAccount(userId, email);
+  if (!out.ok) return { error: out.error };
+  revalidatePath(`/admin/members/${userId}`);
+  return { message: `Now tied to Circle member ${out.memberId}. The groups this store added have moved there.` };
 }
 
 export async function revokeAccessAction(formData: FormData) {

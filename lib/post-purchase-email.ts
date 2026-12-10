@@ -172,6 +172,10 @@ export function signatureImage(s: Pick<PostPurchaseSettings, "signatureImageUrl"
 
 export type BuiltEmail = { subject: string; html: string; text: string };
 
+/** What a buyer is told when their purchase opens the Circle community. */
+export const COMMUNITY_NOTE =
+  "Your purchase includes our community. Open it from your library and you are signed in, with no password to remember. You will also get a separate email from Circle, where the community lives: it lets you set a password for the Circle app on your phone.";
+
 export function buildPostPurchaseEmail(args: {
   firstName: string;
   /**
@@ -191,6 +195,12 @@ export function buildPostPurchaseEmail(args: {
    */
   products: { title: string; imageUrl?: string | null }[];
   settings?: Partial<PostPurchaseSettings>;
+  /**
+   * Something they bought opens the Circle community. Adds the two things a
+   * buyer needs to hear: it opens from the library with no password, and a
+   * separate email from Circle lets them set one for Circle's app.
+   */
+  community?: boolean;
 }): BuiltEmail {
   const s = { ...POST_PURCHASE_DEFAULTS, ...args.settings };
   const name = args.firstName.trim();
@@ -216,6 +226,7 @@ export function buildPostPurchaseEmail(args: {
                 style="margin:0 0 18px;">${args.products.map(row).join("")}</table>`
       : "";
 
+  const communityNote = args.community ? COMMUNITY_NOTE : "";
   const header = headerRow(s);
   const signature = signatureImage(s);
 
@@ -234,6 +245,7 @@ export function buildPostPurchaseEmail(args: {
       ${items}
       ${paragraphs(`${s.accessIntro} ${s.accessUrl}`, s)}
       ${paragraphs(s.accessNote, s)}
+      ${communityNote ? paragraphs(communityNote, s) : ""}
       ${paragraphs(s.supportLine, s)}
       ${paragraphs(s.feedbackLine, s)}
       ${paragraphs(s.signOff, s)}
@@ -251,6 +263,7 @@ export function buildPostPurchaseEmail(args: {
     ...args.products.map((p) => `- ${p.title}`),
     `${s.accessIntro} ${s.accessUrl}`,
     s.accessNote,
+    communityNote,
     s.supportLine,
     s.feedbackLine,
     s.signOff,

@@ -1,3 +1,4 @@
+import { CircleTools } from "@/components/admin/circle-tools";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireViewer, adminEmails } from "@/lib/admin-guard";
@@ -54,7 +55,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   // to and the groups the store itself added. Read-only.
   const [{ data: circleMember }, { data: circleGrants }] = await Promise.all([
     createServiceClient().from("circle_members").select("community_member_id").eq("user_id", id).maybeSingle(),
-    createServiceClient().from("circle_grants").select("access_group_id, created_at").eq("user_id", id).order("access_group_id"),
+    createServiceClient().from("circle_grants").select("access_group_id, ours").eq("user_id", id).order("access_group_id"),
   ]);
   if (!m) notFound();
   const rows = deriveLedger(data).filter((r) => r.userId === id);
@@ -214,17 +215,18 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 {circleMember ? `Tied to Circle member ${circleMember.community_member_id}.` : "Not tied to a Circle member."}
               </p>
               {(circleGrants ?? []).length === 0 ? (
-                <p className="mt-1 text-sm text-muted">This store has added them to no Circle group.</p>
+                <p className="mt-1 text-sm text-muted">This store holds no Circle group for them.</p>
               ) : (
                 <ul className="mt-2 flex flex-col gap-1.5 text-sm">
                   {(circleGrants ?? []).map((g) => (
                     <li key={g.access_group_id as number}>
                       Access group {g.access_group_id as number}{" "}
-                      <span className="text-xs text-muted">added by this store</span>
+                      <span className="text-xs text-muted">{g.ours === false ? "already theirs in Circle, never removed by this store" : "added by this store"}</span>
                     </li>
                   ))}
                 </ul>
               )}
+              {canEdit && <CircleTools userId={m.id} />}
             </section>
           )}
 

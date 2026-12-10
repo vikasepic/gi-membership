@@ -89,6 +89,8 @@ const ACTIONS: [string, () => Promise<unknown>][] = [
   ["deleteMemberAction", () => members.deleteMemberAction({}, form())],
   ["viewAsMemberAction", () => members.viewAsMemberAction(form())],
   ["changeEmailAction", () => members.changeEmailAction({}, form())],
+  ["circleCheckAction", () => members.circleCheckAction({}, form())],
+  ["circleAccountAction", () => members.circleAccountAction({}, form())],
 ];
 
 beforeEach(() => {

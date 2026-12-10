@@ -134,7 +134,7 @@ export async function listOfferOptions(includeDrafts = false): Promise<OfferOpti
 }
 
 // Map camelCase input -> snake_case row. Empty offer slots stored as null.
-function toRow(input: ProductInput, storeId: string) {
+export function toRow(input: ProductInput, storeId: string) {
   return {
     store_id: storeId,
     slug: input.slug,
@@ -252,6 +252,9 @@ export type OfferInput = {
   grantChannels?: string[];
   /** Courses this offer gives, in order (offer_courses). Absent leaves them as they are. */
   courseIds?: string[];
+  /** Absent (the form had no Circle section) leaves both columns as they are. */
+  circleAccessGroupIds?: number[];
+  circleLandingSpace?: string | null;
   /** The ways to pay. Never empty — an offer with no price cannot be bought. */
   prices: OfferPrice[];
   currency: string;
@@ -290,7 +293,7 @@ export type OfferInput = {
   active: boolean;
 };
 
-export type ProductOption = { id: string; title: string; status: "draft" | "published" };
+export type ProductOption = { id: string; title: string; status: "draft" | "published"; circleAccessGroupIds?: number[] };
 export type AppOption = {
   id: string;
   key: string;
@@ -323,7 +326,7 @@ export async function listProductOptions(): Promise<ProductOption[]> {
   const db = createServiceClient();
   const { data, error } = await db
     .from("products")
-    .select("id, title, status")
+    .select("id, title, status, circle_access_group_ids")
     .eq("store_id", await getStoreId())
     .order("created_at", { ascending: true });
   if (error) throw new Error(`listProductOptions: ${error.message}`);
@@ -341,7 +344,7 @@ export async function listAppOptions(): Promise<AppOption[]> {
   return camelize<AppOption[]>(data ?? []);
 }
 
-function toOfferRow(input: OfferInput, storeId: string) {
+export function toOfferRow(input: OfferInput, storeId: string) {
   return {
     store_id: storeId,
     key: input.key,
@@ -383,6 +386,11 @@ function toOfferRow(input: OfferInput, storeId: string) {
     oto_sections: input.otoSections ?? {},
     decline_label: input.declineLabel,
     active: input.active,
+    // Only when the form carried them (see toRow). An offer that gives a
+    // product holds none of its own: that product says where its owner
+    // belongs, and groups left here would read as doing something.
+    ...(input.circleAccessGroupIds === undefined ? {} : { circle_access_group_ids: input.grantType === "product" ? [] : input.circleAccessGroupIds }),
+    ...(input.circleLandingSpace === undefined ? {} : { circle_landing_space: input.grantType === "product" ? null : input.circleLandingSpace }),
   };
 }
 

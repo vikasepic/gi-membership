@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { endDatedAccess } from "@/lib/dated-access";
 import { runDueJobs } from "@/lib/retry";
+import { reconcileCircle } from "@/lib/circle-sync";
 import { flushDueLeads } from "@/lib/leads";
 import { repairSubscriptionDrift } from "@/lib/subscription-reconcile";
 import { sweepPostPurchaseEmails } from "@/lib/post-purchase-send";
@@ -46,6 +47,16 @@ export async function POST(request: Request) {
     } catch (e) {
       console.error("[retry] ending dated access failed:", e);
     }
+    // Circle, brought into step with whatever changed above or since the
+    // last run: access that just ended, a sync lost to a restart, the holders
+    // of a product whose groups were edited. After the dated sweep on
+    // purpose. In its own try for the same reason as that one.
+    let circle = { due: 0, synced: 0, failed: 0 };
+    try {
+      circle = await reconcileCircle();
+    } catch (e) {
+      console.error("[retry] Circle sweep failed:", e);
+    }
     // The buyers who closed the tab on the upsell and never reached the
     // thank-you page. They have paid, they own what they bought, and nothing
     // has told them so — without this they simply never get the email.
@@ -61,6 +72,9 @@ export async function POST(request: Request) {
       driftRepaired: drift.repaired.length,
       driftSkipped: drift.skipped.length,
       datedAccessEnded: dated.ended,
+      circleDue: circle.due,
+      circleSynced: circle.synced,
+      circleFailed: circle.failed,
       welcomeSent: welcome.sent,
       sequenceRequeued: requeued,
       sequenceSent: sequences.sent,

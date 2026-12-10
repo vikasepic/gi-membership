@@ -11,7 +11,7 @@ import { setProductCourses } from "@/lib/courses";
 import { blocksPublish, PUBLISH_WITHOUT_COURSE_ERROR, parseProductForm } from "@/lib/product-rules";
 import { pickedFile } from "@/lib/media";
 import { circleFieldsFromForm } from "@/lib/circle";
-import { queueCircleSyncForProduct } from "@/lib/circle-sync";
+import { countCircleHolders } from "@/lib/circle-sync";
 
 // Errors are keyed by field so the form can show each one next to its own input
 // and never reload. `_form` carries anything not tied to a single field.
@@ -81,8 +81,9 @@ export async function saveProduct(_prev: SaveState, formData: FormData): Promise
   // that changed, or a new group would reach nobody who had already bought.
   let notice: string | undefined;
   if (circle && [...groupsBefore].sort((a, b) => a - b).join() !== circle.circleAccessGroupIds.join()) {
-    const queued = await queueCircleSyncForProduct(productId);
-    if (queued > 0) notice = `Circle access is being updated for ${queued} ${queued === 1 ? "member who holds" : "members who hold"} this product. It takes a few minutes.`;
+    // The five-minute sweep finds them: their recorded groups no longer match.
+    const holders = await countCircleHolders("product", productId);
+    if (holders > 0) notice = `Circle access will be updated for the ${holders} ${holders === 1 ? "member who holds" : "members who hold"} this product. It starts within five minutes and works through them in batches.`;
   }
 
   if (!id) redirect(`/admin/products/${productId}`);

@@ -5,7 +5,7 @@ import { releaseSchedule } from "@/lib/payment-plans-stripe";
 import { getStoreId, getOffer } from "@/lib/store";
 import { applyPendingEntitlements, pushAppEntitlement } from "@/lib/app-sync";
 import { tagAccessGranted } from "@/lib/ac-tags";
-import { syncCircleAccess } from "@/lib/circle-sync";
+import { releaseCircleAccess, syncCircleAccess } from "@/lib/circle-sync";
 import { syncSubscription } from "@/lib/subscriptions";
 
 // Member (customer) views for admin, plus the Stripe Customer Portal that lets
@@ -546,6 +546,15 @@ export async function deleteMember(userId: string): Promise<{ ok: boolean; error
       error:
         "This member has orders, so deleting them would leave those payments with no customer attached. Revoke their access instead.",
     };
+  }
+
+  // Their rows cascade, and with them the only record of which Circle groups
+  // this store added. Take those off first, and refuse if that fails: once
+  // the record is gone nothing would ever remove them.
+  try {
+    await releaseCircleAccess(userId);
+  } catch (e) {
+    return { ok: false, error: `Could not take them out of their Circle groups, so nothing was deleted: ${e instanceof Error ? e.message : String(e)}` };
   }
 
   // Auth first: a profile row with no way to sign in is a harmless leftover,

@@ -1474,3 +1474,29 @@ builds pages checks that every word it was given is still there after
 by scrolling the real page, not by measuring it. `lib/block-style.ts`
 (`buyButtonRules`, `buttonWidthRules`, `iconlistVarsAt`, `columnLayoutCss`),
 `components/page/count-up.tsx`, `components/page/look-settings.test.tsx`.
+
+## Access in someone else's system (10 Dec 2026)
+
+Circle access from a purchase. The first build added a member to the groups
+a product names and removed them when the product was no longer held. It
+passed its tests and had six ways to hurt somebody, none of which a test of
+"add, then remove" can see:
+
+- It would have removed a group the member already paid Circle for, because
+  it recorded every group it wanted as one it had added.
+- Its calls were fired and not awaited (a paid order must not wait on
+  Circle), so a deploy in the middle lost them with nothing to retry.
+- A product deleted under its holders left them in Circle for ever.
+- A member removed in Circle made every later sync fail for good.
+- One archived group stopped the member's other groups being added.
+- Deleting a member here cascaded away the only record of what to remove.
+
+Rules for the next integration that grants access somewhere else: record
+what YOU added, separately from what should exist, and only ever undo your
+own; have a sweep that compares what should be with what is recorded, so
+nothing depends on every code path remembering to call; make that sweep
+skip what is already failing and stop when the other side is down; and when
+a row that holds the record is about to be deleted, undo the access first.
+Never read access off a column that is "whichever wrote last"
+(`ownership.offer_id` on a product row). `lib/circle-sync.ts`,
+`lib/circle-sync.integration.test.ts`, migration 0103.

@@ -3,21 +3,48 @@
 Built 10 Dec 2026 (owner: both tokens supplied, "done"). Where the build
 differs from this text, the build is right:
 
+- An OFFER can name groups and a landing space too (owner, 10 Dec 2026: "create
+  new offer and select the Circle space and group access"), but only one
+  that gives no product: courses, an app, or the community alone (grant type
+  Courses only with no course ticked). An offer that gives a product shows a
+  link to that product instead, for the reason under "What a product says".
 - A group the member already holds when the store comes to add it (bought
-  through Circle's checkout, or given by hand) is NOT recorded in
-  `circle_grants`, so the store never removes it. Before adding, the sync
-  reads the member's groups (`GET /community_members/{id}/access_groups`).
-- "Open the community" is allowed for a member who holds a live product that
-  names groups and is tied to a Circle member, not only for one with a row in
-  `circle_grants`: the case above has no row and must still get in.
+  through Circle's checkout, or given by hand) is recorded as not ours
+  (`circle_grants.ours = false`) and is never removed in Circle. Before
+  adding, the sync reads the member's groups.
+- "Open the community" is allowed for a member who holds something live that
+  names groups and is tied to a Circle member; it does not need a grant row.
+  It opens from a product (`?p=`) or an offer (`?o=`) and ignores prefetches.
 - The library has no per-product card, so the link is its own "Your
-  community" section on the library page, one card per such product.
+  community" section on the library page.
+- Nothing is queued per holder when groups change. A five-minute sweep
+  (`reconcileCircle`, on the retry cron) finds everyone out of step and
+  settles them in batches. It also catches a sync lost to a restart, a
+  product or offer deleted under its holders, and dated access ending for
+  many people at once. It leaves a failing member to the retry queue, takes
+  them up again a day after the queue gives up, and stops a run after three
+  failures in a row.
+- If the Circle member the store remembered was removed in Circle, the sync
+  forgets them and starts again from the email, once.
+- One archived group does not hold up a member's other groups.
+- Deleting a member here takes them out of the groups the store added first,
+  and refuses if Circle cannot be reached.
+- A duplicated product or offer does not carry Circle groups.
+- Staff, on the member page: "Check Circle again" (asks Circle and puts back
+  what is missing) and "Use a different Circle account".
+- The purchase email says how to get in when the purchase opens a community.
 - Environment names are as written below. With `CIRCLE_ADMIN_TOKEN` unset
   everything is off.
-- Not built yet: the two lines in the purchase email, the link on the
-  thank-you page, and "Use a different Circle account" on the member page.
+- Not built: the link on the thank-you page (an offer's checkout lands on the
+  library, which has the card).
+- Known limits: Circle's API cannot change a member's email, so "Change
+  email" here leaves their Circle login email as it was (the tie is by
+  member id, so access is unaffected). And if a member holds a group both
+  from this store and from a Circle paywall bought AFTER the store added
+  it, the store still removes the group when its own access ends; staff can
+  put it back in Circle.
 - "Prove first" was not run before the build; it is the test on the real
-  community that comes before the product's groups are ticked.
+  community that comes before any groups are ticked.
 
 Draft, 9 Dec 2026. Not approved yet. One of three projects from the same
 brief; the other two (the deposit + monthly price with a 12-month term, and

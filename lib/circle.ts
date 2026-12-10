@@ -1,3 +1,5 @@
+import "server-only";
+
 // The Circle community, as this store talks to it.
 //
 // Two tokens that are not interchangeable: "Admin V2" finds and creates
@@ -31,9 +33,20 @@ export class CircleError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Circle's own words, when it gave any. */
+    readonly said: string | null = null,
   ) {
     super(message);
   }
+}
+
+/**
+ * Whether Circle is saying the member itself no longer exists (removed in
+ * Circle by its staff), as against the group being gone or the member simply
+ * not being in it.
+ */
+export function memberGone(e: unknown): boolean {
+  return e instanceof CircleError && e.status === 404 && (e.said === "Missing record: user" || e.said === "Missing record: community member");
 }
 
 type Answer = { status: number; body: Record<string, unknown> };
@@ -62,8 +75,8 @@ async function admin(method: string, path: string, body?: unknown): Promise<Answ
 
 /** Never the token, never the body it was sent: only what Circle said back. */
 function failed(what: string, a: Answer): CircleError {
-  const said = typeof a.body.message === "string" ? `: ${a.body.message}` : "";
-  return new CircleError(a.status, `Circle ${what} failed (${a.status})${said}`);
+  const said = typeof a.body.message === "string" ? a.body.message : null;
+  return new CircleError(a.status, `Circle ${what} failed (${a.status})${said ? `: ${said}` : ""}`, said);
 }
 
 const ok = (a: Answer) => a.status >= 200 && a.status < 300;

@@ -2,7 +2,6 @@ import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { pushOwnershipStateToApps } from "@/lib/app-sync";
 import { tagLifecycle } from "@/lib/ac-tags";
-import { syncCircleAccessFor } from "@/lib/circle-sync";
 import { addMonths } from "@/lib/dates";
 
 /**
@@ -70,7 +69,8 @@ export async function endDatedAccess(now: Date = new Date()): Promise<{ ended: n
       console.error("[endDatedAccess] tags failed:", e);
     }
   }
-  // Twelve months are up: the community the purchase opened closes with it.
-  await syncCircleAccessFor(rows.filter((r) => done.has(r.id as string)).map((r) => r.user_id as string));
+  // Circle is not told here. Three hundred memberships can end in one run,
+  // and the Circle sweep that follows this in the same cron (reconcileCircle)
+  // sees each of them as out of step and settles them a batch at a time.
   return { ended: done.size };
 }

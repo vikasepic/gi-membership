@@ -1,5 +1,6 @@
 "use client";
 
+import type { CircleChoices } from "@/lib/circle";
 import type { HomeStep } from "@/lib/home-steps-schema";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { saveOffer, removeOffer, type SaveState } from "@/app/admin/offers/actions";
@@ -32,8 +33,11 @@ export function OfferForm({
   homeSteps = [],
   courses = [],
   courseIds: savedCourseIds = [],
+  circle = null,
 }: {
   offer?: Offer;
+  /** Circle's groups and spaces by name. Null: Circle is not connected, so the section is not shown. */
+  circle?: CircleChoices | null;
   products: ProductOption[];
   apps: AppOption[];
   /** Other offers, for this page's second price. */
@@ -70,6 +74,11 @@ export function OfferForm({
   // Which app is being granted, so the channel tickboxes can follow it. An
   // app's channels are its own; nothing else on this form knows them.
   const [grantAppId, setGrantAppId] = useState(offer?.grantAppId ?? "");
+  // What the offer gives, and which product, so the Circle section can say
+  // where the community is set: here, or on the product.
+  const [grantType, setGrantType] = useState<string>(offer?.grantType ?? "product");
+  const [grantProductId, setGrantProductId] = useState(offer?.grantProductId ?? "");
+  const grantedProduct = products.find((p) => p.id === grantProductId);
   const grantedApp = apps.find((a) => a.id === grantAppId);
   const appChannels = grantedApp?.channels ?? [];
   const [clientErr, setClientErr] = useState<Record<string, string>>({});
@@ -258,14 +267,14 @@ export function OfferForm({
       <Section title="What the buyer gets" hint="A product they own outright, access to a connected app, or courses on their own. Any of them can include courses too.">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <Field label="Grant type" required>
-            <select name="grantType" defaultValue={offer?.grantType ?? "product"} className={input}>
+            <select name="grantType" value={grantType} onChange={(e) => setGrantType(e.target.value)} className={input}>
               <option value="product">Product (one-off)</option>
               <option value="subscription">App subscription</option>
               <option value="course">Courses only</option>
             </select>
           </Field>
           <Field label="Product" hint="if grant = product">
-            <select name="grantProductId" defaultValue={offer?.grantProductId ?? ""} className={input}>
+            <select name="grantProductId" value={grantProductId} onChange={(e) => setGrantProductId(e.target.value)} className={input}>
               <option value="">— none —</option>
               {/* The status is part of the name here on purpose. An active
                   offer granting a DRAFT product still delivers — the library
@@ -370,6 +379,83 @@ export function OfferForm({
           </div>
         )}
       </Section>
+
+      {circle && (
+        <Section
+          title="Community (Circle)"
+          hint="Everyone who holds this offer is added to the groups ticked here, and taken out when their access ends. The store only ever removes a group it added itself. For a program that lives in Circle alone, choose Courses only as the grant type, tick no course, and tick its group."
+        >
+          {grantType === "product" ? (
+            // No fields, and so nothing posted: a product's row is one per
+            // person whichever offer sold it, so its community is the product's.
+            <p className="text-sm text-muted">
+              This offer gives a product, and the community belongs to what the buyer owns, so that every way of owning it opens the same groups.{" "}
+              {grantedProduct ? (
+                <>
+                  <a href={`/admin/products/${grantedProduct.id}`} className="text-primary hover:underline">
+                    Set it on {grantedProduct.title}
+                  </a>{" "}
+                  (Marketing tab, Community).{" "}
+                  {(grantedProduct.circleAccessGroupIds ?? []).length > 0
+                    ? `It opens ${(grantedProduct.circleAccessGroupIds ?? []).length} Circle ${(grantedProduct.circleAccessGroupIds ?? []).length === 1 ? "group" : "groups"} now.`
+                    : "It opens no Circle group yet."}
+                </>
+              ) : (
+                "Pick the product above, then set its community on the product."
+              )}
+            </p>
+          ) : (
+            <>
+              {/* Says the form carried this section, so a save without it leaves the stored groups alone. */}
+              <input type="hidden" name="circleFields" value="1" />
+              {circle.reachable ? (
+                <div className="flex flex-col gap-2">
+                  {circle.groups.map((g) => (
+                    <label key={g.id} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="circleAccessGroupIds" value={g.id} defaultChecked={(offer?.circleAccessGroupIds ?? []).includes(g.id)} onChange={() => setDirty(true)} className="size-4 accent-[var(--primary)]" />
+                      {g.name}
+                    </label>
+                  ))}
+                  {(offer?.circleAccessGroupIds ?? [])
+                    .filter((id) => !circle.groups.some((g) => g.id === id))
+                    .map((id) => (
+                      <label key={id} className="flex items-center gap-2 text-sm text-muted">
+                        <input type="checkbox" name="circleAccessGroupIds" value={id} defaultChecked onChange={() => setDirty(true)} className="size-4 accent-[var(--primary)]" />
+                        Group {id} (no longer active in Circle)
+                      </label>
+                    ))}
+                  {circle.groups.length === 0 && <p className="text-sm text-muted">Circle has no access groups yet.</p>}
+                </div>
+              ) : (
+                <>
+                  {(offer?.circleAccessGroupIds ?? []).map((id) => (
+                    <input key={id} type="hidden" name="circleAccessGroupIds" value={id} />
+                  ))}
+                  <p className="text-sm text-muted">
+                    Circle could not be reached, so its groups cannot be listed. The {(offer?.circleAccessGroupIds ?? []).length} saved for this offer stay as they are.
+                  </p>
+                </>
+              )}
+              <Field
+                label="Where the community link lands"
+                hint="The space a member arrives in from this offer. Pick one its ticked groups open, or they will meet Circle's locked page."
+              >
+                <select name="circleLandingSpace" defaultValue={offer?.circleLandingSpace ?? ""} onChange={() => setDirty(true)} className={input}>
+                  <option value="">The community&rsquo;s home</option>
+                  {circle.spaces.map((s) => (
+                    <option key={s.slug} value={s.slug}>
+                      {s.name}
+                    </option>
+                  ))}
+                  {offer?.circleLandingSpace && !circle.spaces.some((s) => s.slug === offer.circleLandingSpace) && (
+                    <option value={offer.circleLandingSpace}>{offer.circleLandingSpace}</option>
+                  )}
+                </select>
+              </Field>
+            </>
+          )}
+        </Section>
+      )}
 
       {/* Billing. */}
       </TabPanel>
@@ -713,6 +799,11 @@ export function OfferForm({
       {state.error && (
         <p className="rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 text-sm text-primary">
           {state.error}
+        </p>
+      )}
+      {state.notice && (
+        <p role="status" className="rounded-xl border border-border bg-surface px-4 py-3 text-sm">
+          {state.notice}
         </p>
       )}
 

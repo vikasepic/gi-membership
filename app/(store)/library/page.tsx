@@ -236,8 +236,8 @@ export default async function LibraryPage({
               // A plain link, never <Link>: prefetching this address would ask
               // Circle for a sign-in ticket nobody pressed for.
               <a
-                key={c.productId}
-                href={`/community?p=${c.productId}`}
+                key={`${c.kind}-${c.id}`}
+                href={c.href}
                 className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-surface px-5 py-4 transition-colors hover:border-primary/50"
               >
                 <span className="flex flex-col gap-0.5">

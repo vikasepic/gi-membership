@@ -12,6 +12,7 @@ import { DuplicateButton } from "@/components/admin/duplicate-button";
 import { PostPurchaseSection } from "@/components/admin/post-purchase-section";
 import { getSequence } from "@/lib/post-purchase-store";
 import { getSettingsOrDefaults } from "@/lib/settings";
+import { circleChoices } from "@/lib/circle";
 
 export default async function EditOfferPage({
   params,
@@ -151,6 +152,7 @@ export default async function EditOfferPage({
         homeSteps={storeSettings.homeSteps}
         courses={courses}
         courseIds={given.map((c) => c.id)}
+        circle={await circleChoices()}
       />
 
       {/* Beside the destructive control at the foot of the form above, not

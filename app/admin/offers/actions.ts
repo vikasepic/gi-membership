@@ -1,5 +1,7 @@
 "use server";
 
+import { circleFieldsFromForm } from "@/lib/circle";
+import { countCircleHolders } from "@/lib/circle-sync";
 import { z } from "zod";
 import { HOME_STEP_ID } from "@/lib/home-steps-schema";
 import { normalizeChannels } from "@/lib/app-channels";
@@ -32,6 +34,9 @@ const schema = z
     // The courses this offer gives (offer_courses, 0095). Any grant type may
     // carry them; a courses-only offer must have at least one.
     courseIds: z.array(uuidish).default([]),
+    // Not a form field: set by saveOffer from the Circle section (or from what
+    // is stored, when the form had none), for the rule below.
+    circleAccessGroupIds: z.array(z.number().int().positive()).default([]),
     grantProductId: z.preprocess(emptyToNull, uuidish.nullable()),
     grantAppId: z.preprocess(emptyToNull, uuidish.nullable()),
     grantEntitlementKey: z.preprocess(emptyToNull, z.string().nullable()),
@@ -154,14 +159,16 @@ const schema = z
     message: "Pick the app this subscription grants",
     path: ["grantAppId"],
   })
-  .refine((v) => v.grantType !== "course" || v.courseIds.length > 0, {
-    message: "Tick at least one course, or the buyer gets nothing",
+  // A program that lives in Circle alone gives no course: its group is what
+  // the buyer gets.
+  .refine((v) => v.grantType !== "course" || v.courseIds.length > 0 || v.circleAccessGroupIds.length > 0, {
+    message: "Tick at least one course or one Circle group, or the buyer gets nothing",
     path: ["courseIds"],
   });
 // The recurring-needs-an-interval rule moved onto each price, where the
 // billing type now lives — see the `prices` schema above.
 
-export type SaveState = { error?: string; saved?: boolean };
+export type SaveState = { error?: string; saved?: boolean; notice?: string };
 
 export async function saveOffer(_prev: SaveState, formData: FormData): Promise<SaveState> {
   await requireAdmin();
@@ -172,8 +179,20 @@ export async function saveOffer(_prev: SaveState, formData: FormData): Promise<S
   // ticking Instagram AND LinkedIn would have quietly saved LinkedIn alone,
   // and the offer would have granted half of what the admin ticked with
   // nothing anywhere saying so.
+  // The Circle section, when the form had one. Without it (Circle is not
+  // connected) what is stored still counts for the rule that an offer must
+  // give something, and is left untouched by the save.
+  //
+  // The stored groups are read only where they decide something: for that
+  // rule when a courses-only form posts no course, and to tell a change from
+  // a re-save when the section was posted. Every other save makes no read.
+  const circle = circleFieldsFromForm(formData);
+  const offerId = String(formData.get("id") ?? "");
+  const bareCourseOffer = formData.get("grantType") === "course" && formData.getAll("courseIds").filter(Boolean).length === 0;
+  const storedGroups = offerId && (circle || bareCourseOffer) ? ((await getOffer(offerId))?.circleAccessGroupIds ?? []) : [];
   const parsed = schema.safeParse({
     ...Object.fromEntries(formData),
+    circleAccessGroupIds: circle ? circle.circleAccessGroupIds : storedGroups,
     grantChannels: formData.getAll("grantChannels"),
     // A checkbox list too: every ticked course posts its own entry.
     courseIds: formData.getAll("courseIds"),
@@ -252,6 +271,7 @@ export async function saveOffer(_prev: SaveState, formData: FormData): Promise<S
     grantEntitlementKey: v.grantEntitlementKey,
     grantChannels: v.grantChannels,
     courseIds: [...new Set(v.courseIds)],
+    ...(circle ?? {}),
     prices: v.prices,
     currency: v.currency,
     headline: v.headline,
@@ -305,6 +325,17 @@ export async function saveOffer(_prev: SaveState, formData: FormData): Promise<S
   // change, and losing which tab you were on.
   if (!v.id) redirect("/admin/offers");
   revalidatePath(`/admin/offers/${v.id}`);
+  // Everyone who already holds the offer gains or loses the groups that
+  // changed. The five-minute Circle sweep finds them; this only says so.
+  if (circle && v.grantType !== "product" && [...storedGroups].sort((a, b) => a - b).join() !== circle.circleAccessGroupIds.join()) {
+    const holders = await countCircleHolders("offer", v.id);
+    if (holders > 0) {
+      return {
+        saved: true,
+        notice: `Circle access will be updated for the ${holders} ${holders === 1 ? "member who holds" : "members who hold"} this offer. It starts within five minutes and works through them in batches.`,
+      };
+    }
+  }
   return { saved: true };
 }
 
