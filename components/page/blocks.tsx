@@ -528,6 +528,12 @@ function Inner({
           // arbitrary variants that used to be here did the same job for one
           // level out of six, and set no size even for that one.
           className="rich"
+          // Marked when this block sets its own Paragraph gap. The rules that
+          // read the gap (app/globals.css, unlayered) hang off this mark: the
+          // site's typography writes `:root p{margin-bottom}` outside any
+          // layer, so nothing layered can answer it. On the base style only:
+          // a phone or tablet override changes the variable, not the mark.
+          data-gap={block.style.paragraphGap !== null ? "" : undefined}
           dangerouslySetInnerHTML={{ __html: str(p.html) }}
         />
       );

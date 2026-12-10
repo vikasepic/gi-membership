@@ -356,13 +356,8 @@ describe("paragraph gap and balanced lines", () => {
     expect((blockCssAt(b, paper, "mobile") as Record<string, unknown>)["--para-gap"]).toBe("16px");
   });
 
-  it("is read by the rich-text paragraphs, falling back to today's spacing, and the last one keeps no space below", () => {
-    // The stylesheet is the other half of the contract: the variable above is
-    // only a gap if `.rich p` reads it.
-    const sheet = readFileSync("app/globals.css", "utf8").replace(/\s+/g, " ");
-    expect(sheet).toContain(".rich p { margin-bottom: var(--para-gap, 0.75rem); }");
-    expect(sheet).toContain(".rich > :last-child { margin-bottom: 0; }");
-  });
+  // What reads the variable on a real page is in components/page/text-paragraph-gap.test.tsx:
+  // it has to beat the site's own unlayered paragraph rule, which a rule in a layer cannot.
 
   it("does not offer a gap to a heading", () => {
     const css = blockRules(heading({ style: { paragraphGap: 24 } }), paper);
