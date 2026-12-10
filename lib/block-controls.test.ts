@@ -340,3 +340,46 @@ describe("how many cards sit in a row", () => {
     expect([...content, ...style].some((c) => "key" in c && c.key === "columns")).toBe(false);
   });
 });
+
+describe("paragraph gap and balanced lines", () => {
+  const find = (type: BlockType, key: string) =>
+    BLOCK_CONTROLS[type].style.find((c) => !isGroup(c) && (c as { key: string }).key === key) as Control | undefined;
+  const typography = (type: BlockType) =>
+    BLOCK_CONTROLS[type].style.filter((c) => !isGroup(c)).map((c) => `${(c as { key: string }).key}:${(c as { label: string }).label}`);
+
+  it("offers a paragraph gap on the text block only", () => {
+    const gap = find("text", "paragraphGap");
+    expect(gap).toMatchObject({ kind: "number", label: "Paragraph gap", min: 0, max: 120, unit: "px", scope: "style" });
+    for (const t of BLOCK_TYPES.filter((t) => t !== "text")) expect(find(t, "paragraphGap"), t).toBeUndefined();
+  });
+
+  it("offers balanced lines on heading and text", () => {
+    for (const t of ["heading", "text"] as const) {
+      expect(find(t, "balance"), t).toMatchObject({ kind: "toggle", label: "Balance lines", scope: "style" });
+    }
+  });
+
+  it("keeps the existing typography controls first and in their order", () => {
+    const before = ["fontFamily:Font", "size:Size", "lineHeight:Line height", "letterSpacing:Letter spacing", "weight:Weight", "transform:Case", "color:Colour"];
+    expect(typography("heading").slice(0, before.length)).toEqual(before);
+    expect(typography("text").slice(0, before.length)).toEqual(before);
+  });
+
+  it("reads and writes the gap per device", () => {
+    const gap = find("text", "paragraphGap")!;
+    let b = writeControl(newBlock("text"), gap, 24, "desktop");
+    b = writeControl(b, gap, 16, "mobile");
+    expect(readControl(b, gap, "desktop")).toBe(24);
+    expect(readControl(b, gap, "tablet")).toBe(24);
+    expect(readControl(b, gap, "mobile")).toBe(16);
+    expect(b.style.paragraphGap).toBe(24);
+    expect(b.responsive?.mobile.style.paragraphGap).toBe(16);
+  });
+
+  it("reads balance as off on a new block and on once written", () => {
+    const balance = find("heading", "balance")!;
+    const b = newBlock("heading");
+    expect(readControl(b, balance)).toBe(false);
+    expect(readControl(writeControl(b, balance, true), balance)).toBe(true);
+  });
+});

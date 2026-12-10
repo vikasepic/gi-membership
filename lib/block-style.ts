@@ -260,6 +260,7 @@ export function typographyCss(s: BlockStyle): CSSProperties {
   // broken declaration and would take the rest of the rule with it.
   if (s.weight) css.fontWeight = s.weight;
   if (s.transform !== "none") css.textTransform = s.transform;
+  if (s.balance) css.textWrap = "balance";
   return css;
 }
 
@@ -845,6 +846,10 @@ function frameCss(block: Block, theme: BandTheme, s: BlockStyle): CSSProperties 
     ...wrapperCssFrom(block, s, theme),
     ...typeDefaultCss(block),
     color: blockColors(block, theme, s).fg,
+    // A variable on the wrapper rather than a rule naming its paragraphs:
+    // `.rich p` in app/globals.css reads it and falls back to its own spacing,
+    // and riding the frame gives it the per-width diff and the canvas for free.
+    ...(block.type === "text" && s.paragraphGap !== null ? { "--para-gap": `${s.paragraphGap}px` } : {}),
   };
 }
 

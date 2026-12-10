@@ -276,6 +276,17 @@ export type BlockStyle = {
   letterSpacing: number | null;
   weight: number | null;
   transform: "none" | "uppercase" | "lowercase" | "capitalize";
+  /**
+   * Space between paragraphs in a text block's rich text, in px. Null keeps the
+   * stylesheet's own spacing, which is what every block saved before this had.
+   * Read by `.rich p` through a variable, so a phone can have its own.
+   */
+  paragraphGap: number | null;
+  /**
+   * Even out line lengths (`text-wrap: balance`). Off unless asked: a builder
+   * heading breaks where its box ends by default, see components/page/blocks.tsx.
+   */
+  balance: boolean;
   color: string | null;
   background: Background;
   radius: number;
@@ -499,6 +510,8 @@ export const baseStyle = (over: Partial<BlockStyle> = {}): BlockStyle => ({
   letterSpacing: null,
   weight: null,
   transform: "none",
+  paragraphGap: null,
+  balance: false,
   color: null,
   background: emptyBackground(),
   radius: 0,
@@ -1402,6 +1415,13 @@ function normalizeStyle(v: unknown): BlockStyle {
     letterSpacing: nullableNum(v.letterSpacing),
     weight: nullableNum(v.weight),
     transform: oneOf(v.transform, ["none", "uppercase", "lowercase", "capitalize"] as const, d.transform),
+    // Out of range is dropped rather than clamped: a negative gap or a 9999 is
+    // a mistake, not a wish for the nearest sane value.
+    paragraphGap: (() => {
+      const n = nullableNum(v.paragraphGap);
+      return n !== null && n >= 0 && n <= 120 ? n : null;
+    })(),
+    balance: v.balance === true,
     color: colorOrNull(v.color),
     background: normalizeBackground(v.background),
     radius: num(v.radius, d.radius),
@@ -1535,7 +1555,7 @@ export const SITE_DEFAULTED_KEYS = ["size", "lineHeight", "letterSpacing"] as co
  * the emitter writes a family, a weight or a case — so a key dropped from both
  * lists is a key the page stops rendering at all, not one that falls back.
  */
-const INHERITED_TYPE_KEYS = ["fontFamily", "weight", "transform"] as const satisfies readonly (keyof BlockStyle)[];
+const INHERITED_TYPE_KEYS = ["fontFamily", "weight", "transform", "balance"] as const satisfies readonly (keyof BlockStyle)[];
 
 const ownMetrics = (patch: Partial<BlockStyle>): Partial<BlockStyle> => {
   const out: Partial<BlockStyle> = {};

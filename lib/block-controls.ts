@@ -134,6 +134,25 @@ const TYPOGRAPHY: Control[] = [
   style({ kind: "color", key: "color", label: "Colour", hint: "Unset follows the section's band." }),
 ];
 
+// Offered on headings and text only, after the shared typography so its order
+// does not move for every other block that uses it.
+const BALANCE: Control = style({
+  kind: "toggle",
+  key: "balance",
+  label: "Balance lines",
+  hint: "Evens out line lengths. Lines may break narrower than the box.",
+});
+const PARAGRAPH_GAP: Control = style({
+  kind: "number",
+  key: "paragraphGap",
+  label: "Paragraph gap",
+  min: 0,
+  max: 120,
+  step: 1,
+  unit: "px",
+  hint: "Space between paragraphs. Unset keeps the default.",
+});
+
 /**
  * Where the block's box sits — one object, listed in two tabs.
  *
@@ -213,12 +232,12 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         options: [["h1", "H1"], ["h2", "H2"], ["h3", "H3"], ["h4", "H4"], ["h5", "H5"], ["h6", "H6"]],
       },
     ],
-    style: TYPOGRAPHY,
+    style: [...TYPOGRAPHY, BALANCE],
   },
 
   text: {
     content: [{ kind: "richtext", key: "html", label: "Text" }],
-    style: TYPOGRAPHY,
+    style: [...TYPOGRAPHY, PARAGRAPH_GAP, BALANCE],
   },
 
   image: {

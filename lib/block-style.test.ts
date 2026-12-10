@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { contrastRatio } from "@/lib/color";
 import { bandTheme, BAND_STYLE_KEYS } from "@/lib/page-sections";
 import { DEVICE_MAX, newBlock, normalizeBlocks, type Block } from "@/lib/blocks";
 import {
   backgroundCss,
   blockColors,
+  blockCssAt,
   blockRules,
+  blockTextRules,
   blockWrapperCss,
   dimCss,
   typographyCss,
@@ -280,5 +283,106 @@ describe("colours that come from props are validated", () => {
     for (const junk of ["red;background:url(x)", "javascript:1", 42, {}, "expression(alert(1))"]) {
       expect(blockColors(iconlist(junk), paper).accent).toBe(paper.accent);
     }
+  });
+});
+
+/**
+ * Two type settings a designer's file kept needing raw CSS for: the space
+ * between paragraphs in a text block, and balanced line breaks. Both are off
+ * until someone sets them, so a page saved before they existed must render
+ * exactly as it did.
+ */
+describe("paragraph gap and balanced lines", () => {
+  const one = (raw: Record<string, unknown>): Block => normalizeBlocks([raw])[0];
+  const text = (extra: Record<string, unknown> = {}) =>
+    one({ id: "t1", type: "text", props: { html: "<p>One</p><p>Two</p>" }, ...extra });
+  const heading = (extra: Record<string, unknown> = {}) =>
+    one({ id: "h1", type: "heading", props: { text: "A heading", tag: "h2" }, ...extra });
+
+  it("leaves a text block that never set either exactly as it was", () => {
+    expect(blockRules(text(), paper)).toMatchInlineSnapshot(`".bk-t1.bk-t1{margin:0px 0px 16px 0px;padding:0px 0px 0px 0px;text-align:left;line-height:1.625;color:#16181f}"`);
+    expect(blockRules(text({ style: { size: 18 }, responsive: { mobile: { style: { size: 16 } } } }), paper)).toMatchInlineSnapshot(`".bk-t1.bk-t1{margin:0px 0px 16px 0px;padding:0px 0px 0px 0px;text-align:left;line-height:1.625;color:#16181f}@media (width > 1023px){.bk-t1.bk-t1,.bk-t1.bk-t1 :where(h1,h2,h3,h4,h5,h6,p,li,ul,ol,blockquote){font-size:18px}}@media (max-width:767px){.bk-t1.bk-t1,.bk-t1.bk-t1 :where(h1,h2,h3,h4,h5,h6,p,li,ul,ol,blockquote){font-size:16px}}"`);
+  });
+
+  it("leaves a heading that never set either exactly as it was", () => {
+    expect(blockRules(heading(), paper)).toMatchInlineSnapshot(`".bk-h1.bk-h1{margin:0px 0px 16px 0px;padding:0px 0px 0px 0px;text-align:left;font-size:clamp(1.7rem,3.4vw,2.4rem);font-weight:600;line-height:1.15;letter-spacing:-0.015em;color:#16181f}"`);
+    expect(blockRules(heading({ style: { size: 40 }, responsive: { mobile: { style: { size: 28 } } } }), paper)).toMatchInlineSnapshot(`".bk-h1.bk-h1{margin:0px 0px 16px 0px;padding:0px 0px 0px 0px;text-align:left;font-size:clamp(1.7rem,3.4vw,2.4rem);font-weight:600;line-height:1.15;letter-spacing:-0.015em;color:#16181f}@media (width > 1023px){.bk-h1.bk-h1,.bk-h1.bk-h1 :where(h1,h2,h3,h4,h5,h6,p,li,ul,ol,blockquote){font-size:40px}}@media (max-width:767px){.bk-h1.bk-h1,.bk-h1.bk-h1 :where(h1,h2,h3,h4,h5,h6,p,li,ul,ol,blockquote){font-size:28px}}"`);
+  });
+
+  it("normalises a block saved before these existed to unset", () => {
+    expect(text().style.paragraphGap).toBeNull();
+    expect(text().style.balance).toBe(false);
+    expect(heading().style.balance).toBe(false);
+  });
+
+  it("keeps a sane gap and drops nonsense", () => {
+    expect(text({ style: { paragraphGap: 24 } }).style.paragraphGap).toBe(24);
+    expect(text({ style: { paragraphGap: 0 } }).style.paragraphGap).toBe(0);
+    for (const junk of [-4, 121, 9999, "24", NaN, Infinity, null, {}, true]) {
+      expect(text({ style: { paragraphGap: junk } }).style.paragraphGap).toBeNull();
+    }
+  });
+
+  it("keeps balance only when it is really true", () => {
+    expect(heading({ style: { balance: true } }).style.balance).toBe(true);
+    for (const junk of ["true", 1, null, {}]) expect(heading({ style: { balance: junk } }).style.balance).toBe(false);
+  });
+
+  it("drops a nonsense gap from a device override too", () => {
+    const b = text({ style: { paragraphGap: 24 }, responsive: { mobile: { style: { paragraphGap: -1 } } } });
+    expect(b.responsive?.mobile.style.paragraphGap).toBeNull();
+  });
+
+  it("normalises to the same thing twice", () => {
+    const once = normalizeBlocks([
+      { id: "t1", type: "text", props: { html: "<p>x</p>" }, style: { paragraphGap: 24, balance: true }, responsive: { mobile: { style: { paragraphGap: 16 } } } },
+    ]);
+    expect(normalizeBlocks(JSON.parse(JSON.stringify(once)))).toEqual(once);
+  });
+
+  it("sets the gap on the block when desktop sets it, and says nothing narrower", () => {
+    const css = blockRules(text({ style: { paragraphGap: 24 } }), paper);
+    expect(css).toMatch(/\.bk-t1\.bk-t1\{[^}]*--para-gap:24px/);
+    expect(css.match(/--para-gap/g)).toHaveLength(1);
+  });
+
+  it("gives a phone its own gap when mobile overrides it", () => {
+    const b = text({ style: { paragraphGap: 24 }, responsive: { mobile: { style: { paragraphGap: 16 } } } });
+    const css = blockRules(b, paper);
+    expect(css).toMatch(/\.bk-t1\.bk-t1\{[^}]*--para-gap:24px/);
+    expect(css).toContain(`@media (max-width:${DEVICE_MAX.mobile}px){.bk-t1.bk-t1{--para-gap:16px}}`);
+    // The canvas draws one width at a time from the same values.
+    expect((blockCssAt(b, paper, "desktop") as Record<string, unknown>)["--para-gap"]).toBe("24px");
+    expect((blockCssAt(b, paper, "mobile") as Record<string, unknown>)["--para-gap"]).toBe("16px");
+  });
+
+  it("is read by the rich-text paragraphs, falling back to today's spacing, and the last one keeps no space below", () => {
+    // The stylesheet is the other half of the contract: the variable above is
+    // only a gap if `.rich p` reads it.
+    const sheet = readFileSync("app/globals.css", "utf8").replace(/\s+/g, " ");
+    expect(sheet).toContain(".rich p { margin-bottom: var(--para-gap, 0.75rem); }");
+    expect(sheet).toContain(".rich > :last-child { margin-bottom: 0; }");
+  });
+
+  it("does not offer a gap to a heading", () => {
+    const css = blockRules(heading({ style: { paragraphGap: 24 } }), paper);
+    expect(css).not.toContain("--para-gap");
+  });
+
+  it("balances a heading's lines when asked, at every width", () => {
+    const b = heading({ style: { balance: true } });
+    const css = blockRules(b, paper);
+    expect(css).toMatch(new RegExp(`@media \\(width > ${DEVICE_MAX.tablet}px\\)\\{[^{]*\\{[^}]*text-wrap:balance`));
+    expect(css).toMatch(new RegExp(`@media \\(max-width:${DEVICE_MAX.mobile}px\\)\\{[^{]*\\{[^}]*text-wrap:balance`));
+    expect(blockTextRules(b, "mobile")).toContain("text-wrap:balance");
+  });
+
+  it("balances a text block's paragraphs when asked", () => {
+    expect(blockRules(text({ style: { balance: true } }), paper)).toContain("text-wrap:balance");
+  });
+
+  it("emits nothing new when balance is off", () => {
+    expect(blockRules(heading({ style: { balance: false } }), paper)).toBe(blockRules(heading(), paper));
+    expect(blockRules(heading(), paper)).not.toContain("text-wrap");
   });
 });
