@@ -51,6 +51,7 @@ import {
   PRICECARD_VARS,
 } from "@/lib/block-style";
 import { imageSrc, type BandTheme } from "@/lib/page-sections";
+import { CountUp } from "@/components/page/count-up";
 import { videoEmbed, type VideoSource } from "@/lib/video-embed";
 import { readableInk as readableOn } from "@/lib/color";
 
@@ -1894,6 +1895,10 @@ function Inner({
       const items = Array.isArray(p.items) ? (p.items as Record<string, unknown>[]) : [];
       if (items.length === 0) return null;
       const card = str(p.layout) === "card";
+      // Counting figures, on a page only: the canvas shows the figure itself.
+      // A value carrying markup is left as written.
+      const figure = (value: unknown, i: number) =>
+        bool(p.countUp) && !at && !/[<&]/.test(str(value)) ? <CountUp text={str(value)} delay={i * 120} /> : <Inline html={str(value)} />;
       // Across, once somebody has set it. Zero everywhere is the wrapping
       // strip every figures block drew before the control existed, kept
       // byte for byte; a count hands the shape to the same grid the cards
@@ -1919,7 +1924,7 @@ function Inner({
                 style={{ border: line, borderRadius: `${s.radius || 12}px` }}
               >
                 <div className="font-display text-[1.6rem] font-bold leading-tight" style={{ color: c.fg, ...type }}>
-                  <Inline html={str(it.value)} />
+                  {figure(it.value, i)}
                 </div>
                 <div className="mt-1 text-[0.68rem] uppercase tracking-[0.12em]" style={{ color: theme.muted }}>
                   <Inline html={str(it.label)} />
@@ -1934,7 +1939,7 @@ function Inner({
           {items.map((it, i) => (
             <div key={i} className="py-4" style={i ? { borderTop: `1px solid ${c.rule}` } : undefined}>
               <div className="text-[0.66rem] uppercase tracking-[0.13em]" style={{ color: theme.muted }}><Inline html={str(it.label)} /></div>
-              <div className="mt-1 font-display text-[1.3rem] font-bold" style={{ color: c.fg, ...type }}><Inline html={str(it.value)} /></div>
+              <div className="mt-1 font-display text-[1.3rem] font-bold" style={{ color: c.fg, ...type }}>{figure(it.value, i)}</div>
               {str(it.detail) && (
                 <div className="mt-1 text-[0.8rem] leading-snug" style={{ color: theme.muted, whiteSpace: "pre-line" }}>
                   {withLineBreaks(str(it.detail))}
@@ -1955,7 +1960,7 @@ function Inner({
               // figure of the second row would wear one on the row's edge.
               style={!gridded && i ? { borderLeft: `1px solid ${c.rule}`, paddingLeft: "1.5rem" } : undefined}
             >
-              <div className="font-display text-[1.15rem] font-bold" style={{ color: c.fg, ...type }}><Inline html={str(it.value)} /></div>
+              <div className="font-display text-[1.15rem] font-bold" style={{ color: c.fg, ...type }}>{figure(it.value, i)}</div>
               <div className="mt-0.5 text-[0.78rem]" style={{ color: theme.muted }}><Inline html={str(it.label)} /></div>
               {str(it.detail) && (
                 <div className="mt-0.5 text-[0.74rem]" style={{ color: theme.muted, whiteSpace: "pre-line" }}>

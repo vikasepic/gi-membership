@@ -304,6 +304,8 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         hint: "Draws the page's buy button with this block's colour, corner, padding, type and width. Off keeps the store's own button.",
         when: (b) => b.props.action === "buy",
       },
+      { kind: "color", key: "hoverColor", label: "Hover colour", hint: "The button's colour under a pointer. Unset keeps its colour.", when: (b) => b.props.action === "buy" && b.props.ownLook === true },
+      { kind: "toggle", key: "hoverLift", label: "Lift on hover", hint: "Rises 1px over a soft shadow.", when: (b) => b.props.action === "buy" && b.props.ownLook === true },
     ],
     style: [
       group("Layout"),
@@ -1000,6 +1002,7 @@ export const BLOCK_CONTROLS: Record<BlockType, BlockControls> = {
         addLabel: "Add a figure",
       },
       { kind: "select", key: "layout", label: "Layout", options: [["strip", "Strip"], ["boxed", "Boxed"], ["card", "Stacked card"]], hint: "Boxed puts each figure in its own outlined box." },
+      { kind: "toggle", key: "countUp", label: "Count up on scroll", hint: "Each figure counts from zero when it comes into view. The words around the number stay. Still for visitors who ask for less motion." },
       // Per device, the same way cards are: four across on a laptop is two by
       // two on a phone. "As many as there are" is what every strip drew before
       // this existed, so an old block keeps its shape.
@@ -1806,6 +1809,10 @@ export const COLUMN_CONTROLS: Control[] = [
   }),
   style({ kind: "number", key: "colGrow", label: "Grow", min: 0, max: 10, step: 1, when: colIs("colSize", "custom") }),
   style({ kind: "number", key: "colShrink", label: "Shrink", min: 0, max: 10, step: 1, when: colIs("colSize", "custom") }),
+  // Per device like every column setting: on while the columns sit side by
+  // side, off where they stack.
+  style({ kind: "toggle", key: "colSticky", label: "Stay in view on scroll", hint: "The column holds its place while the rest of its row scrolls past. Switch it off on the widths where the columns stack." }),
+  style({ kind: "number", key: "colStickyTop", label: "From the top", min: 0, max: 400, step: 1, unit: "px", when: (b) => b.style.colSticky === true }),
 ];
 
 /**

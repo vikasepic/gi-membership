@@ -214,6 +214,9 @@ export type ColumnLayout = {
   colSize: "none" | "grow" | "shrink" | "custom";
   colGrow: number | null;
   colShrink: number | null;
+  /** Stays in view while the page scrolls past its row: `position: sticky`, this far from the top. */
+  colSticky: boolean;
+  colStickyTop: number | null;
 };
 
 export const emptyColumnLayout = (): ColumnLayout => ({
@@ -226,6 +229,8 @@ export const emptyColumnLayout = (): ColumnLayout => ({
   colSize: "none",
   colGrow: null,
   colShrink: null,
+  colSticky: false,
+  colStickyTop: null,
 });
 
 /**
@@ -572,7 +577,7 @@ const DEFAULT_PROPS: Record<BlockType, Record<string, unknown>> = {
   //
   // `ownLook` lets the block's own colour, corner, padding, type and width
   // reach that control (lib/block-style.ts, buyButtonRules). Off by default.
-  button: { text: "Get instant access", link: "", fullWidth: false, variant: "solid", action: "link", ownLook: false },
+  button: { text: "Get instant access", link: "", fullWidth: false, variant: "solid", action: "link", ownLook: false, hoverLift: false, hoverColor: null },
   // `gap` was doing two jobs — the space between lines AND the space between a
   // mark and its words — so neither could be set. `iconGap` is the second one.
   iconlist: {
@@ -692,7 +697,7 @@ const DEFAULT_PROPS: Record<BlockType, Record<string, unknown>> = {
     autoFlow: "row",
     justifyItems: "",
   },
-  stats: { items: [], layout: "strip", columns: 0 },
+  stats: { items: [], layout: "strip", columns: 0, countUp: false },
   // Every figure is the reference design's own, measured off the live page:
   // the rail 110px in, a 15px dot, a 50px numeral, an 85px rule. Colours are
   // the design's too rather than null, because this block has no skin to
@@ -1413,6 +1418,8 @@ function normalizeColumnLayout(v: Record<string, unknown>): ColumnLayout {
     colSize: oneOf(v.colSize, ["none", "grow", "shrink", "custom"] as const, d.colSize),
     colGrow: n(v.colGrow),
     colShrink: n(v.colShrink),
+    colSticky: v.colSticky === true,
+    colStickyTop: n(v.colStickyTop),
   };
 }
 

@@ -54,7 +54,7 @@ export function homeStarterBlocks(): Record<string, Block[]> {
   const button = newBlock("button", {
     // A link, not a buy: the storefront sells nothing by itself, and a Buy
     // button here would have no price behind it.
-    props: { text: HOME_COPY.browseLabel, link: "#catalog", action: "link", variant: "solid", fullWidth: false, ownLook: false },
+    props: { text: HOME_COPY.browseLabel, link: "#catalog", action: "link", variant: "solid", fullWidth: false, ownLook: false, hoverLift: false, hoverColor: null },
     style: { ...newBlock("button").style, margin: dim(8, 0, 0, 0) },
   });
 

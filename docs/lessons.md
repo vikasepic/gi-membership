@@ -1459,10 +1459,18 @@ Rows nest two deep and no deeper (`MAX_DEPTH`), and `normalizeBlocks` drops a
 third level without a word: a row inside a card inside a section row saved
 as an empty row. The page's own "nothing lost" check caught it, twice.
 
+And the "sticky" photo on that page never stuck. The rule sat on the photo
+block, inside a column exactly as tall as the photo, so it had nowhere to
+travel; every height matched the design and nobody scrolled. The same lesson
+as 1 Dec, one level in. A column now has "Stay in view on scroll", which
+pins the grid item itself and gives it its own height.
+
 Rules: a control must be read on the page for the block it is offered on,
 at the width it is offered at; when adding `responsive: true`, grep the
 renderer for the prop and confirm it does not read `block.props` alone. A
 fix that would change what a live page draws is opt-in. And a generator that
 builds pages checks that every word it was given is still there after
-`normalizeBlocks`. `lib/block-style.ts` (`buyButtonRules`, `buttonWidthRules`,
-`iconlistVarsAt`), `components/page/look-settings.test.tsx`.
+`normalizeBlocks`. Anything that moves (sticky, counting, hover) is checked
+by scrolling the real page, not by measuring it. `lib/block-style.ts`
+(`buyButtonRules`, `buttonWidthRules`, `iconlistVarsAt`, `columnLayoutCss`),
+`components/page/count-up.tsx`, `components/page/look-settings.test.tsx`.

@@ -440,6 +440,16 @@ function columnLayoutCss(col: ColumnLayout, count: number): CSSProperties {
   const self = oneOf(col.colAlignSelf, ["", "flex-start", "center", "flex-end", "stretch"] as const, "");
   if (self) css.alignSelf = self;
 
+  // Sticky needs room to travel. A column stretched to its row's height has
+  // none, so a sticky column takes its own height unless it was given an
+  // alignment of its own. An ancestor with `overflow` other than visible or
+  // clip would hold it still; rows and bands set none by default.
+  if (col.colSticky === true) {
+    css.position = "sticky";
+    css.top = `${typeof col.colStickyTop === "number" && col.colStickyTop >= 0 ? col.colStickyTop : 24}px`;
+    if (!self) css.alignSelf = "flex-start";
+  }
+
   // The row hands every column an `order` already — 0…n-1, or n…1 reversed — so
   // first and last only have to clear those, not reach for a magic 99999.
   if (col.colOrder === "start") css.order = -1;
@@ -1543,6 +1553,8 @@ function buttonWidthRules(block: Block, sel: string): string[] {
 function buyButtonRules(block: Block, sel: string, theme: BandTheme): string[] {
   if (block.props.action !== "buy" || block.props.ownLook !== true) return [];
   const full = (device: Device) => propsFor(block, device).fullWidth === true;
+  const hoverColor = hexOrNull(block.props.hoverColor);
+  const lift = block.props.hoverLift === true;
   const link = perDeviceRules(`${sel} [data-buy] a:first-child`, (device) => {
     const s = styleFor(block, device);
     return {
@@ -1555,10 +1567,18 @@ function buyButtonRules(block: Block, sel: string, theme: BandTheme): string[] {
       // set its words against the left edge.
       textAlign: "center" as const,
       ...(full(device) ? { width: "100%" } : {}),
+      ...(hoverColor || lift ? { transition: "background .15s ease, transform .15s ease, box-shadow .15s ease" } : {}),
     };
+  });
+  // What the button does under a pointer: a colour of its own, and a 1px lift
+  // over a soft shadow of that colour.
+  const glow = hoverColor ?? block.style.background.color ?? "#000000";
+  const hover = ruleFor(`${sel} [data-buy] a:first-child:hover`, {
+    ...(hoverColor ? { background: hoverColor } : {}),
+    ...(lift ? { transform: "translateY(-1px)", boxShadow: `0 10px 20px -10px color-mix(in srgb, ${glow} 80%, transparent)` } : {}),
   });
   // The link sits in an inline span; full width needs that span to be a box.
   const wrap = perDeviceRules(`${sel} [data-buy]`, (device) => (full(device) ? { display: "block" } : {}));
-  return [...link, ...wrap];
+  return [...link, ...(hover ? [hover] : []), ...wrap];
 }
 

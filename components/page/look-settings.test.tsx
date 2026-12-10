@@ -4,7 +4,10 @@ import { Blocks } from "@/components/page/blocks";
 import { blockRules } from "@/lib/block-style";
 import { bandTheme } from "@/lib/page-sections";
 import { DEVICE_MAX, normalizeBlocks, type Block } from "@/lib/blocks";
-import { controlsFor } from "@/lib/block-controls";
+import { columnControls, controlsFor } from "@/lib/block-controls";
+import { col } from "@/lib/templates/template";
+import { columnAsBlock } from "@/lib/blocks";
+import { countAt } from "@/components/page/count-up";
 
 /**
  * Five looks a design asked for and no setting could give (Founders 2027
@@ -271,5 +274,90 @@ describe("a link button that is full width on a phone only", () => {
     const out = draw(link(phone), "mobile");
     expect(out).toContain("width:100%");
     expect(out).not.toContain("var(--btn-");
+  });
+});
+
+describe("a column that stays in view while the page scrolls", () => {
+  const row = (second: Record<string, unknown> | null) =>
+    one({ type: "row", props: { containerType: "grid", gridColumns: "minmax(0,1fr) 400px" }, columns: [[], []], columnStyles: [null, second ? col(second) : null] });
+  const rule = (css: string) => css.match(/\.bk-b1\.bk-b1 > \[data-row\] > :nth-child\(2\)\{([^}]*)\}/)?.[1] ?? "";
+
+  it("is not sticky unless asked", () => {
+    expect(blockRules(row({ radius: 4 }), theme)).not.toContain("sticky");
+  });
+
+  it("pins at the distance set, and takes its own height so it has room to travel", () => {
+    const r = rule(blockRules(row({ colSticky: true, colStickyTop: 24 }), theme));
+    expect(r).toContain("position:sticky");
+    expect(r).toContain("top:24px");
+    expect(r).toContain("align-self:flex-start");
+  });
+
+  it("can be let go on a tablet, where the columns stack", () => {
+    const css = blockRules(row({ colSticky: true, colStickyTop: 24, responsive: { tablet: { style: { colSticky: false }, props: {} }, mobile: { style: {}, props: {} } } }), theme);
+    const tablet = css.split(`@media (max-width:${DEVICE_MAX.tablet}px)`)[1] ?? "";
+    expect(tablet).toMatch(/:nth-child\(2\)\{[^}]*position:revert/);
+  });
+
+  it("has its controls on the column panel", () => {
+    const r = row({ colSticky: true });
+    const keys = (b: Block, i: number) => columnControls(columnAsBlock(b, i), true).flatMap((c) => ("key" in c ? [c.key] : []));
+    expect(keys(r, 0)).toContain("colSticky");
+    expect(keys(r, 0)).not.toContain("colStickyTop");
+    expect(keys(r, 1)).toContain("colStickyTop");
+  });
+});
+
+describe("figures that count up as they scroll into view", () => {
+  const stats = (props: Record<string, unknown>) =>
+    one({ type: "stats", props: { items: [{ value: "36", label: "live classes", detail: "" }, { value: "~26", label: "consults", detail: "" }], layout: "strip", ...props } });
+
+  it("stay as written unless asked", () => {
+    expect(draw(stats({}))).not.toContain("data-count-up");
+  });
+
+  it("are marked for counting, with the real figure in the page as sent", () => {
+    const out = draw(stats({ countUp: true }));
+    expect(out.match(/data-count-up/g)).toHaveLength(2);
+    expect(out).toContain(">36<");
+    expect(out).toContain(">~26<");
+  });
+
+  it("count the number and keep the words around it", () => {
+    expect(countAt("17,000+", 0.5)).toBe("8,500+");
+    expect(countAt("~26", 1)).toBe("~26");
+    expect(countAt("$57M", 0)).toBe("$0M");
+    expect(countAt("4.9 stars", 0.5)).toBe("2.5 stars");
+  });
+
+  it("leave a figure with no number alone", () => {
+    expect(countAt("Soon", 0.5)).toBeNull();
+  });
+
+  it("have their control", () => {
+    expect(keysOf(stats({}))).toContain("countUp");
+  });
+});
+
+describe("a buy button's hover, when it takes its block's look", () => {
+  const buy = (props: Record<string, unknown>) =>
+    one({ type: "button", props: { text: "Join", action: "buy", ownLook: true, ...props }, style: { background: { type: "classic", color: "#C8653D" } } });
+
+  it("does nothing on hover unless set", () => {
+    expect(blockRules(buy({}), theme)).not.toContain(":hover");
+  });
+
+  it("lifts and takes its hover colour", () => {
+    const css = blockRules(buy({ hoverLift: true, hoverColor: "#D9774F" }), theme);
+    const hover = css.match(/\[data-buy\] a:first-child:hover\{([^}]*)\}/)?.[1] ?? "";
+    expect(hover).toContain("background:#D9774F");
+    expect(hover).toContain("transform:translateY(-1px)");
+    expect(hover).toContain("box-shadow:");
+    expect(css).toMatch(/\[data-buy\] a:first-child\{[^}]*transition:/);
+  });
+
+  it("has its controls beside the switch that makes them apply", () => {
+    expect(keysOf(buy({}))).toEqual(expect.arrayContaining(["hoverLift", "hoverColor"]));
+    expect(keysOf(one({ type: "button", props: { text: "Join", action: "buy" } }))).not.toContain("hoverLift");
   });
 });
