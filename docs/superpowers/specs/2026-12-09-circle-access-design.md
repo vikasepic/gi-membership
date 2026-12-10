@@ -43,8 +43,20 @@ differs from this text, the build is right:
   from this store and from a Circle paywall bought AFTER the store added
   it, the store still removes the group when its own access ends; staff can
   put it back in Circle.
-- "Prove first" was not run before the build; it is the test on the real
-  community that comes before any groups are ticked.
+- "Prove first", run on the real community on 10 Dec 2026 with the owner's
+  own address (an existing member), through the app's own code:
+  - An existing member is found by email and is not invited again (3).
+  - Adding to and removing from the Founders 2027 group works by member id,
+    and a second run changes nothing.
+  - The cookie address answers an ordinary request with a 302 to
+    `/c/founders-2027` and sets a session cookie (1, from a plain HTTP
+    client; a real browser, a phone and the Circle app are still to be seen
+    on production).
+  - A member id that is not in the community gets a 404 from the token
+    call (4).
+  - Not yet answered: 2 (a member who has not accepted the invitation), 5
+    (whether a token sign-in counts as a monthly active member), 6 (phones),
+    7 (a group also held through a Circle paywall), 8 (session length).
 
 Draft, 9 Dec 2026. Not approved yet. One of three projects from the same
 brief; the other two (the deposit + monthly price with a 12-month term, and
