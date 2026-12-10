@@ -1,3 +1,4 @@
+import { circleChoices } from "@/lib/circle";
 import { requireAdmin } from "@/lib/admin-guard";
 import Link from "next/link";
 import { ProductForm } from "@/components/admin/product-form";
@@ -19,7 +20,7 @@ export default async function NewProductPage() {
         <Link href="/admin" className="kicker w-fit text-muted hover:text-fg">&larr; Products</Link>
         <h1 className="text-2xl">New product</h1>
       </div>
-      <ProductForm offers={offers} allCourses={allCourses} homeSteps={settings.homeSteps} />
+      <ProductForm offers={offers} allCourses={allCourses} homeSteps={settings.homeSteps} circle={await circleChoices()} />
     </div>
   );
 }

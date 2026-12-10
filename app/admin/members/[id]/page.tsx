@@ -50,6 +50,12 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     .eq("id", id)
     .maybeSingle();
   const hiddenFromBuyers = Boolean(rb?.hide_from_recent_buyers);
+  // What this store holds for the person in Circle: the member they are tied
+  // to and the groups the store itself added. Read-only.
+  const [{ data: circleMember }, { data: circleGrants }] = await Promise.all([
+    createServiceClient().from("circle_members").select("community_member_id").eq("user_id", id).maybeSingle(),
+    createServiceClient().from("circle_grants").select("access_group_id, created_at").eq("user_id", id).order("access_group_id"),
+  ]);
   if (!m) notFound();
   const rows = deriveLedger(data).filter((r) => r.userId === id);
   const envAdmins = adminEmails();
@@ -200,6 +206,27 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               </details>
             )}
           </section>
+
+          {(circleMember || (circleGrants ?? []).length > 0) && (
+            <section className="rounded-2xl border border-border bg-surface p-4">
+              <h2 className="text-sm font-medium">Circle</h2>
+              <p className="mt-2 text-sm text-muted">
+                {circleMember ? `Tied to Circle member ${circleMember.community_member_id}.` : "Not tied to a Circle member."}
+              </p>
+              {(circleGrants ?? []).length === 0 ? (
+                <p className="mt-1 text-sm text-muted">This store has added them to no Circle group.</p>
+              ) : (
+                <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+                  {(circleGrants ?? []).map((g) => (
+                    <li key={g.access_group_id as number}>
+                      Access group {g.access_group_id as number}{" "}
+                      <span className="text-xs text-muted">added by this store</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <section className="rounded-2xl border border-border bg-surface p-4">
             <h2 className="text-sm font-medium">Activity</h2>

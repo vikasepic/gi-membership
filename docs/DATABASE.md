@@ -1549,6 +1549,28 @@ selects the two price columns and the tag on every read of an offer, so on a
 database without them every offer page, checkout and library fails. Spec:
 `docs/superpowers/specs/2026-12-09-fixed-term-price-design.md`.
 
+### Circle access
+
+Migration 0103 (10 Dec 2026).
+
+- `products.circle_access_group_ids integer[] not null default '{}'`: the
+  Circle access groups an owner of the product belongs in.
+  `products.circle_landing_space text`: the slug of the space the "Open the
+  community" link lands on; null is the community's home. Both are written
+  only when the product form carried its Circle section (`toRow`,
+  `lib/admin.ts`), so a save made without it cannot empty them.
+- `circle_members (user_id pk, community_member_id bigint)`: which Circle
+  member a store user is. Kept so a change of email here does not lose them.
+- `circle_grants (user_id, access_group_id, pk both)`: the groups THIS STORE
+  added. `syncCircleAccess` (`lib/circle-sync.ts`) only ever removes a group
+  that has a row here; a group the member already held is never recorded.
+
+Both tables are service-role only (revoked from `anon` and `authenticated`,
+RLS on, no policies). Apply it before the image that reads it:
+`PRODUCT_COLUMNS` (`lib/store.ts`) selects the two product columns on every
+read of a product. Spec:
+`docs/superpowers/specs/2026-12-09-circle-access-design.md`.
+
 ---
 
 ## Appendix: the raw DDL

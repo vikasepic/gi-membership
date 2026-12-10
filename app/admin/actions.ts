@@ -3,17 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  createProduct, updateProduct, deleteProduct, uploadPaidAsset,
+  createProduct, updateProduct, deleteProduct, uploadPaidAsset, getProductById,
   setProductCover, clearProductCover,
 } from "@/lib/admin";
 import { requireAdmin } from "@/lib/admin-guard";
 import { setProductCourses } from "@/lib/courses";
 import { blocksPublish, PUBLISH_WITHOUT_COURSE_ERROR, parseProductForm } from "@/lib/product-rules";
 import { pickedFile } from "@/lib/media";
+import { circleFieldsFromForm } from "@/lib/circle";
+import { queueCircleSyncForProduct } from "@/lib/circle-sync";
 
 // Errors are keyed by field so the form can show each one next to its own input
 // and never reload. `_form` carries anything not tied to a single field.
-export type SaveState = { errors?: Record<string, string>; saved?: boolean };
+export type SaveState = { errors?: Record<string, string>; saved?: boolean; notice?: string };
 
 export async function saveProduct(_prev: SaveState, formData: FormData): Promise<SaveState> {
   await requireAdmin();
@@ -46,9 +48,14 @@ export async function saveProduct(_prev: SaveState, formData: FormData): Promise
   if (!chosen.ok) return { errors: { cover: chosen.error } };
   const clearCover = String(formData.get("clearCover") ?? "") === "1";
 
+  // Circle: the groups this product's owners belong in. Read before the save,
+  // so a change can be told from a re-save.
+  const circle = circleFieldsFromForm(formData);
+  const groupsBefore = id && circle ? ((await getProductById(id))?.circleAccessGroupIds ?? []) : [];
+
   let productId: string;
   try {
-    const withCopy = { ...input, checkoutBullets };
+    const withCopy = { ...input, checkoutBullets, ...(circle ?? {}) };
     productId = id ? (await updateProduct(id, withCopy), id) : await createProduct(withCopy);
     await setProductCourses(productId, courseIds);
     if (clearCover) await clearProductCover(productId);
@@ -70,8 +77,17 @@ export async function saveProduct(_prev: SaveState, formData: FormData): Promise
   // already on re-renders everything to arrive where it started, and leaves the
   // button saying "Saving…" for the length of it — which is the difference
   // between a save that worked and a save that looks broken.
+  // Everyone who already holds the product has to gain or lose the groups
+  // that changed, or a new group would reach nobody who had already bought.
+  let notice: string | undefined;
+  if (circle && [...groupsBefore].sort((a, b) => a - b).join() !== circle.circleAccessGroupIds.join()) {
+    const queued = await queueCircleSyncForProduct(productId);
+    if (queued > 0) notice = `Circle access is being updated for ${queued} ${queued === 1 ? "member who holds" : "members who hold"} this product. It takes a few minutes.`;
+  }
+
   if (!id) redirect(`/admin/products/${productId}`);
   revalidatePath(`/admin/products/${productId}`);
+  if (notice) return { saved: true, notice };
   return { saved: true };
 }
 

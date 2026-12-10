@@ -85,6 +85,10 @@ export type Product = {
   checkoutNote: string | null;
   /** Replaces the checkout's reassurance list. Empty falls back to the defaults. */
   checkoutBullets: string[];
+  /** The Circle access groups an owner of this product belongs in. See lib/circle-sync.ts. */
+  circleAccessGroupIds: number[];
+  /** The Circle space the "Open the community" link lands on (its slug). Null: the community's home. */
+  circleLandingSpace: string | null;
 };
 
 /** What an offer gives: a product, an app, or courses alone (offer_courses, 0095). */

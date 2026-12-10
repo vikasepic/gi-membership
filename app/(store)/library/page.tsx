@@ -5,6 +5,7 @@ import { viewer } from "@/lib/view-as";
 import { listMoreForMember, listOwnedApps } from "@/lib/library";
 import { ownershipFor } from "@/lib/checkout";
 import { coursesForUser } from "@/lib/courses";
+import { communityCardsFor } from "@/lib/circle-sync";
 import { getProfile } from "@/lib/profile";
 import { firstNameOf } from "@/lib/post-purchase-email";
 import { publicCoverUrl } from "@/lib/media";
@@ -130,7 +131,7 @@ export default async function LibraryPage({
   if (!user) redirect("/login");
 
   const { offer: offerStatus } = await searchParams;
-  const [courses, apps, owned, profile] = await Promise.all([
+  const [courses, apps, owned, profile, communities] = await Promise.all([
     coursesForUser(user.id),
     listOwnedApps(user.id),
     // The member's own ownership. `user` is whoever is being viewed, so an
@@ -138,6 +139,8 @@ export default async function LibraryPage({
     // signed-in reader this used to ask for counted the admin's own.
     ownershipFor(user.id),
     getProfile(user.id),
+    // The Circle communities this member's products open. Empty with no Circle.
+    communityCardsFor(user.id),
   ]);
   const ownedProductCount = owned.productIds.size;
   const ownsProducts = ownedProductCount > 0;
@@ -222,6 +225,32 @@ export default async function LibraryPage({
         </section>
       )}
 
+      {communities.length > 0 && (
+        <section className="flex flex-col gap-[18px]">
+          <div className={heading}>
+            <h2 className={h2}>{communities.length === 1 ? "Your community" : "Your communities"}</h2>
+            <span className="text-[13px] text-muted">Press Open and you&rsquo;re signed in</span>
+          </div>
+          <div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
+            {communities.map((c) => (
+              // A plain link, never <Link>: prefetching this address would ask
+              // Circle for a sign-in ticket nobody pressed for.
+              <a
+                key={c.productId}
+                href={`/community?p=${c.productId}`}
+                className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-surface px-5 py-4 transition-colors hover:border-primary/50"
+              >
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium text-fg">{c.title}</span>
+                  <span className="text-sm text-muted">Classes, calls and the group, in the community</span>
+                </span>
+                <span className="shrink-0 text-sm font-medium text-primary">Open &rarr;</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
       {courses.length > 0 && (
         <section className="flex flex-col gap-[18px]">
           <div className={heading}>
@@ -247,7 +276,7 @@ export default async function LibraryPage({
         </section>
       )}
 
-      {apps.length === 0 && courses.length === 0 &&
+      {apps.length === 0 && courses.length === 0 && communities.length === 0 &&
         (ownsProducts ? (
           // Owning something that delivers nothing is a store misconfiguration,
           // not an empty library. Saying "nothing here yet" to someone who has

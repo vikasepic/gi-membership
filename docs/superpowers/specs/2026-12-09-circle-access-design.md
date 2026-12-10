@@ -1,5 +1,24 @@
 # Circle access from a purchase
 
+Built 10 Dec 2026 (owner: both tokens supplied, "done"). Where the build
+differs from this text, the build is right:
+
+- A group the member already holds when the store comes to add it (bought
+  through Circle's checkout, or given by hand) is NOT recorded in
+  `circle_grants`, so the store never removes it. Before adding, the sync
+  reads the member's groups (`GET /community_members/{id}/access_groups`).
+- "Open the community" is allowed for a member who holds a live product that
+  names groups and is tied to a Circle member, not only for one with a row in
+  `circle_grants`: the case above has no row and must still get in.
+- The library has no per-product card, so the link is its own "Your
+  community" section on the library page, one card per such product.
+- Environment names are as written below. With `CIRCLE_ADMIN_TOKEN` unset
+  everything is off.
+- Not built yet: the two lines in the purchase email, the link on the
+  thank-you page, and "Use a different Circle account" on the member page.
+- "Prove first" was not run before the build; it is the test on the real
+  community that comes before the product's groups are ticked.
+
 Draft, 9 Dec 2026. Not approved yet. One of three projects from the same
 brief; the other two (the deposit + monthly price with a 12-month term, and
 store credit) get their own specs.

@@ -6,6 +6,7 @@ import { endedPlanIsPaidOff } from "@/lib/payment-plans-stripe";
 import { endedAs } from "@/lib/payment-plans";
 import { pushOwnershipStateToApps } from "@/lib/app-sync";
 import { tagLifecycle } from "@/lib/ac-tags";
+import { syncCircleAccess } from "@/lib/circle-sync";
 
 // Where our records and Stripe disagree about a subscription.
 //
@@ -230,6 +231,7 @@ export async function repairSubscriptionDrift(): Promise<{
     // as it takes it, and it was the app's copy that went wrong for the
     // customer in the first place.
     await pushOwnershipStateToApps([d.ownershipId]);
+    await syncCircleAccess(d.userId);
     if (d.offerId) {
       try {
         await tagLifecycle({

@@ -5,6 +5,7 @@ import { sendCrmEvent } from "@/lib/crm";
 import { stripe } from "@/lib/stripe";
 import { reportTrialConverted } from "@/lib/tracking-receipt";
 import { tagLifecycle, untagRevoked } from "@/lib/ac-tags";
+import { syncCircleAccess, syncCircleAccessFor } from "@/lib/circle-sync";
 
 // Subscription lifecycle -> ownership state. This is what keeps a cancelled or
 // refunded customer from retaining app access, and what stops a single failed
@@ -113,6 +114,8 @@ export async function markTermEnded(stripeSubscriptionId: string): Promise<{ end
       console.error("[markTermEnded] tags failed:", e);
     }
   }
+  // The term is over, so the community it opened closes with it.
+  void syncCircleAccessFor(changed.map((r) => r.user_id as string));
   return { ended: changed.length };
 }
 
@@ -157,6 +160,9 @@ export async function syncSubscriptionOwnership(
   await pushOwnershipStateToApps((data ?? []).map((r) => r.id as string));
 
   if (changed.length === 0) return;
+  // Circle follows the status too: a cancellation takes the member out of the
+  // groups this store added, a recovery puts them back.
+  void syncCircleAccessFor(changed.map((r) => r.user_id as string));
 
   // Move the lifecycle tags to match. This is where a trial becoming a sale is
   // recorded: `active` adds the buyer tag and takes the trial tag away, and a
@@ -282,6 +288,7 @@ export async function revokeOwnershipForItem(
   // The app has to hear about it, or the customer keeps what they were
   // refunded for — the same reason the order-level revoke pushes.
   await pushOwnershipStateToApps((data ?? []).map((r) => r.id as string));
+  void syncCircleAccess(order.user_id as string);
   return { revoked: data?.length ?? 0 };
 }
 
@@ -402,5 +409,7 @@ export async function revokeOwnershipForOrder(
       console.error("[revokeOwnershipForOrder] untag failed (refund still stands):", e);
     }
   }
+  // Whatever was refunded no longer opens its community.
+  void syncCircleAccess(order.user_id as string);
   return { revoked };
 }

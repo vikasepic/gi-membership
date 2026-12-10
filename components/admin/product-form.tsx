@@ -1,5 +1,6 @@
 "use client";
 
+import type { CircleChoices } from "@/lib/circle";
 import type { HomeStep } from "@/lib/home-steps-schema";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { saveProduct, removeProduct, type SaveState } from "@/app/admin/actions";
@@ -54,8 +55,11 @@ export function ProductForm({
   liveHref,
   priceUsage = {},
   homeSteps = [],
+  circle = null,
 }: {
   product?: Product;
+  /** Circle's groups and spaces by name. Null: Circle is not configured, so the section is not shown. */
+  circle?: CircleChoices | null;
   /** The home page steps (Settings › Home steps), for the step this product sits under. */
   homeSteps?: HomeStep[];
   /** How many people are on each price, so one they are on cannot be repriced. */
@@ -635,6 +639,60 @@ export function ProductForm({
           />
         </Field>
       </Group>
+      {circle && (
+        <Group
+          label="Community (Circle)"
+          hint="Everyone who owns this product is added to the groups ticked here, and taken out when their access here ends. The store only ever removes a group it added itself."
+        >
+          {/* Says the form carried this section, so a save without it leaves the stored groups alone. */}
+          <input type="hidden" name="circleFields" value="1" />
+          {circle.reachable ? (
+            <div className="flex flex-col gap-2">
+              {circle.groups.map((g) => (
+                <label key={g.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="circleAccessGroupIds" value={g.id} defaultChecked={(product?.circleAccessGroupIds ?? []).includes(g.id)} />
+                  {g.name}
+                </label>
+              ))}
+              {(product?.circleAccessGroupIds ?? [])
+                .filter((id) => !circle.groups.some((g) => g.id === id))
+                .map((id) => (
+                  <label key={id} className="flex items-center gap-2 text-sm text-muted">
+                    <input type="checkbox" name="circleAccessGroupIds" value={id} defaultChecked />
+                    Group {id} (no longer active in Circle)
+                  </label>
+                ))}
+              {circle.groups.length === 0 && <p className="text-sm text-muted">Circle has no access groups yet.</p>}
+            </div>
+          ) : (
+            <>
+              {(product?.circleAccessGroupIds ?? []).map((id) => (
+                <input key={id} type="hidden" name="circleAccessGroupIds" value={id} />
+              ))}
+              <p className="text-sm text-muted">
+                Circle could not be reached, so its groups cannot be listed. The {(product?.circleAccessGroupIds ?? []).length} saved for this
+                product stay as they are.
+              </p>
+            </>
+          )}
+          <Field
+            label="Where the community link lands"
+            hint="The space a member arrives in from this product. Pick one its ticked groups open, or they will meet Circle's locked page."
+          >
+            <select name="circleLandingSpace" defaultValue={product?.circleLandingSpace ?? ""} className={inputClass}>
+              <option value="">The community&rsquo;s home</option>
+              {circle.spaces.map((s) => (
+                <option key={s.slug} value={s.slug}>
+                  {s.name}
+                </option>
+              ))}
+              {product?.circleLandingSpace && !circle.spaces.some((s) => s.slug === product.circleLandingSpace) && (
+                <option value={product.circleLandingSpace}>{product.circleLandingSpace}</option>
+              )}
+            </select>
+          </Field>
+        </Group>
+      )}
       <Group label="ActiveCampaign"
         hint="Buyers of this product are added to ActiveCampaign (or updated if they're already there) and given this tag."
       >
@@ -678,6 +736,11 @@ export function ProductForm({
       {state.errors?._form && (
         <p className="rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 text-sm text-primary">
           {state.errors._form}
+        </p>
+      )}
+      {state.notice && (
+        <p role="status" className="rounded-xl border border-border bg-surface px-4 py-3 text-sm">
+          {state.notice}
         </p>
       )}
 

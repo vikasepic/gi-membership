@@ -10,6 +10,7 @@ import { getSettingsOrDefaults } from "@/lib/settings";
 import { getProductById, listOfferOptions, priceUsage } from "@/lib/admin";
 import { listCourses, coursesForProduct } from "@/lib/courses";
 import { hasPageSections } from "@/lib/pages";
+import { circleChoices } from "@/lib/circle";
 
 export default async function EditProductPage({
   params,
@@ -47,6 +48,7 @@ export default async function EditProductPage({
           the cover card was five hundred pixels for one picture. */}
       <ProductForm
         product={product}
+        circle={await circleChoices()}
         priceUsage={usage}
         offers={offers}
         allCourses={allCourses}

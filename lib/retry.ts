@@ -8,6 +8,7 @@ import { sendCrmEvent, type CrmEvent } from "@/lib/crm";
 import { fulfilBump } from "@/lib/checkout";
 import { trackPurchase, type PurchaseEvent } from "@/lib/tracking";
 import { messageOf, nextAttemptAt, MAX_ATTEMPTS, type JobKind } from "@/lib/errors";
+import { syncCircleAccess } from "@/lib/circle-sync";
 
 // Replaying failed side effects.
 //
@@ -73,6 +74,11 @@ export const RUNNERS: Record<JobKind, Runner> = {
     if (!current || current === String(p.oldEmail)) return;
     const answer = await tellApp(app, String(p.oldEmail), current, false);
     if (!SETTLED.has(answer)) throw new Error(`${app.name} answered ${answer}`);
+  },
+  // A member's Circle groups, worked out again from what they own NOW: the
+  // payload is only whose. Throws on failure rather than queueing a second job.
+  circle_sync: async (p) => {
+    await syncCircleAccess(String(p.userId), { queueOnFailure: false });
   },
   // One sale or refund for the affiliate tracker, replayed as queued. Its
   // event_id makes a replay of one that did land a `duplicate`, not a second

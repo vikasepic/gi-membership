@@ -79,6 +79,7 @@ retry would succeed.
 | `activecampaign` | Yes — the exact tag call is replayed |
 | `app_entitlement` | Yes |
 | `crm_event` | Yes |
+| `circle` (`circle_sync`) | Yes. The member's Circle groups are worked out again from what they own at that moment; the payload is only whose. A failed "Open the community" sign-in is logged under the same source, log only |
 
 ## Still missing
 

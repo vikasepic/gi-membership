@@ -32,6 +32,7 @@ import { MIN_CHARGE_CENTS, resolveCoupon, type AppliedCoupon } from "@/lib/coupo
 import { ensureStripeProductForProduct, ensureStripeProduct } from "@/lib/stripe-catalog";
 import { livePrices, chargeNowCents as chargeNowFor } from "@/lib/offer-prices";
 import { tagLifecycle, tagPurchase, tagAccessGranted } from "@/lib/ac-tags";
+import { syncCircleAccess } from "@/lib/circle-sync";
 import { markLeadConverted } from "@/lib/leads";
 import { recordError, messageOf } from "@/lib/errors";
 import { orderAttributionColumns, type Attribution, type Labels } from "@/lib/attribution";
@@ -1574,6 +1575,9 @@ export async function finalizeOrder(intentId: string): Promise<"declined" | unde
   } catch (e) {
     console.error("[finalizeOrder] activecampaign failed (order is still complete):", e);
   }
+  // The community, where a product bought here opens one. Not awaited: a
+  // paid order never waits on Circle, and a failure queues its own retry.
+  void syncCircleAccess(order.user_id as string);
 
   // The visit that produced the sale. Recorded regardless of tracking
   // consent — it is our own attribution row, not a third-party ad event —
@@ -1910,6 +1914,8 @@ export async function grantOfferOwnership(
   // course gives it back to someone an admin removed it from. Admin grants go
   // through grantOfferAccess and renewals never come here.
   await liftRemovals(userId, { productId: offer.grantProductId, offerId: offer.id });
+  // Not awaited, for the reason in finalizeOrder.
+  void syncCircleAccess(userId);
 }
 
 // ---------------------------------------------------------------------------

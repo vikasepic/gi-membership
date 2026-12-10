@@ -5,6 +5,7 @@ import { releaseSchedule } from "@/lib/payment-plans-stripe";
 import { getStoreId, getOffer } from "@/lib/store";
 import { applyPendingEntitlements, pushAppEntitlement } from "@/lib/app-sync";
 import { tagAccessGranted } from "@/lib/ac-tags";
+import { syncCircleAccess } from "@/lib/circle-sync";
 import { syncSubscription } from "@/lib/subscriptions";
 
 // Member (customer) views for admin, plus the Stripe Customer Portal that lets
@@ -275,6 +276,7 @@ export async function grantProduct(args: {
     if (reviveErr) return { ok: false, error: reviveErr.message };
   }
   await tagAccessGranted({ userId: args.userId, productId: args.productId, status: "active" });
+  await syncCircleAccess(args.userId);
   return { ok: true };
 }
 
@@ -328,6 +330,7 @@ export async function grantOfferAccess(args: {
     productId: offer.grantProductId,
     status: "active",
   });
+  await syncCircleAccess(args.userId);
   return { ok: true };
 }
 
@@ -417,6 +420,8 @@ export async function revokeOwnership(ownershipId: string): Promise<{ ok: boolea
   } else {
     await db.from("ownership").delete().eq("id", ownershipId);
   }
+  // A product taken away no longer opens its community.
+  await syncCircleAccess(row.user_id as string);
   return { ok: true };
 }
 

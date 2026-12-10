@@ -77,6 +77,9 @@ export type ProductInput = {
   showRecentBuyers?: boolean;
   checkoutNote?: string | null;
   checkoutBullets?: string[];
+  /** Absent (a caller with no Circle section, or Circle not configured) leaves both columns as they are. */
+  circleAccessGroupIds?: number[];
+  circleLandingSpace?: string | null;
 };
 
 export async function listAllProducts(): Promise<Product[]> {
@@ -165,6 +168,11 @@ function toRow(input: ProductInput, storeId: string) {
     // Blank lines dropped rather than stored: an empty bullet renders as a tick
     // beside nothing, which reads as a missing promise.
     checkout_bullets: (input.checkoutBullets ?? []).map((b) => b.trim()).filter(Boolean),
+    // Only when the form carried them. Writing a default here would empty a
+    // product's groups on any save made without the Circle section, and the
+    // next sync would take every owner out of the community.
+    ...(input.circleAccessGroupIds === undefined ? {} : { circle_access_group_ids: input.circleAccessGroupIds }),
+    ...(input.circleLandingSpace === undefined ? {} : { circle_landing_space: input.circleLandingSpace }),
   };
 }
 
