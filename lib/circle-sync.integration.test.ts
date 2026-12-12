@@ -525,13 +525,16 @@ describe.skipIf(!canRun)("Circle access (integration)", () => {
   });
 
   it("knows whether a purchase opens a community, for the email that says so", async () => {
-    expect(await purchaseOpensCommunity([productA], [])).toBe(true);
-    expect(await purchaseOpensCommunity([], [offerC])).toBe(true); // its own group
-    expect(await purchaseOpensCommunity([], [offerD])).toBe(true); // through the product it gives
-    expect(await purchaseOpensCommunity([], [])).toBe(false);
-    expect(await purchaseOpensCommunity([crypto.randomUUID()], [crypto.randomUUID()])).toBe(false);
+    const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://grow.greaterinside.com").replace(/\/$/, "");
+    expect(await purchaseOpensCommunity([productA], [])).toEqual({ opens: true, link: `${site}/community/zz-circle-${stamp}-${productA.slice(0, 6)}` });
+    expect(await purchaseOpensCommunity([], [offerC])).toEqual({ opens: true, link: `${site}/community/zz-circle-${stamp}-${offerC.slice(0, 6)}` }); // its own group
+    expect((await purchaseOpensCommunity([], [offerD])).opens).toBe(true); // through the product it gives
+    // Two communities in one purchase: the note, but no single link to give.
+    expect(await purchaseOpensCommunity([productA], [offerC])).toEqual({ opens: true, link: null });
+    expect(await purchaseOpensCommunity([], [])).toEqual({ opens: false, link: null });
+    expect(await purchaseOpensCommunity([crypto.randomUUID()], [crypto.randomUUID()])).toEqual({ opens: false, link: null });
     vi.unstubAllEnvs(); // Circle off: the email never promises it
-    expect(await purchaseOpensCommunity([productA], [])).toBe(false);
+    expect(await purchaseOpensCommunity([productA], [])).toEqual({ opens: false, link: null });
   });
 
   it("counts live holders, of a product and of an offer that gives no product", async () => {

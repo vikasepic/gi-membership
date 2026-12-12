@@ -79,3 +79,25 @@ describe("the product editor's Community section", () => {
     expect(space.querySelector("option[selected]")?.getAttribute("value")).toBe("founders-2027");
   });
 });
+
+describe("the link to send", () => {
+  const url = "https://grow.example.test/community/founders-2027";
+
+  it("shows on an offer that opens a community, with a Copy button", () => {
+    const d = doc(renderToStaticMarkup(<OfferForm products={products} apps={[]} offer={offer({ circleAccessGroupIds: [180357] })} circle={circle} communityLink={url} />));
+    expect(d.querySelector<HTMLInputElement>("input[readonly]")?.value).toBe(url);
+    expect(d.body.textContent).toContain("Link for emails");
+    expect([...d.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Copy")).toBe(true);
+  });
+
+  it("is not shown before the offer opens a community", () => {
+    const d = doc(renderToStaticMarkup(<OfferForm products={products} apps={[]} offer={offer({ circleAccessGroupIds: [] })} circle={circle} communityLink={null} />));
+    expect(d.body.textContent).not.toContain("Link for emails");
+  });
+
+  it("shows on a product that opens a community", () => {
+    const product = { id: "p1", slug: "founders-2027", title: "Founders 2027", priceCents: 300000, currency: "usd", status: "draft", prices: [], checkoutBullets: [], circleAccessGroupIds: [180357], circleLandingSpace: null } as unknown as Product;
+    const d = doc(renderToStaticMarkup(<ProductForm product={product} offers={[]} allCourses={[]} circle={circle} communityLink={url} />));
+    expect([...d.querySelectorAll<HTMLInputElement>("input[readonly]")].some((i) => i.value === url)).toBe(true);
+  });
+});

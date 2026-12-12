@@ -13,6 +13,7 @@ import { PostPurchaseSection } from "@/components/admin/post-purchase-section";
 import { getSequence } from "@/lib/post-purchase-store";
 import { getSettingsOrDefaults } from "@/lib/settings";
 import { circleChoices } from "@/lib/circle";
+import { communityLinkUrl, communityPath } from "@/lib/community-link";
 
 export default async function EditOfferPage({
   params,
@@ -153,6 +154,11 @@ export default async function EditOfferPage({
         courses={courses}
         courseIds={given.map((c) => c.id)}
         circle={await circleChoices()}
+        communityLink={
+          offer.grantType !== "product" && offer.circleAccessGroupIds.length > 0
+            ? communityLinkUrl(await communityPath({ kind: "offer", key: offer.key, id: offer.id }))
+            : null
+        }
       />
 
       {/* Beside the destructive control at the foot of the form above, not

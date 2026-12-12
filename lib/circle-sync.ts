@@ -2,6 +2,7 @@ import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { messageOf, recordError } from "@/lib/errors";
 import { publicCoverUrl } from "@/lib/media";
+import { communityLinkUrl, communityPath } from "@/lib/community-link";
 import { addToGroup, circleEnabled, communityUrl, ensureMember, findMember, memberGone, memberGroupIds, planCircleSync, removeFromGroup } from "@/lib/circle";
 
 // Keeping Circle in step with what a member holds here.
@@ -330,18 +331,26 @@ export async function productOpensCommunity(productId: string): Promise<boolean>
  * own groups when it gives none. False with Circle off, and on any doubt:
  * the email must not promise a community that is not there.
  */
-export async function purchaseOpensCommunity(productIds: readonly string[], offerIds: readonly string[]): Promise<boolean> {
-  if (!circleEnabled() || !communityUrl()) return false;
+export async function purchaseOpensCommunity(productIds: readonly string[], offerIds: readonly string[]): Promise<{ opens: boolean; link: string | null }> {
+  const none = { opens: false, link: null };
+  if (!circleEnabled() || !communityUrl()) return none;
   try {
     const db = createServiceClient();
-    const { data: offers } = offerIds.length ? await db.from("offers").select("grant_type, grant_product_id, circle_access_group_ids").in("id", [...offerIds]) : { data: [] };
-    if ((offers ?? []).some((o) => o.grant_type !== "product" && ((o.circle_access_group_ids as number[] | null) ?? []).length > 0)) return true;
+    const groupsOf = (v: unknown) => ((v as number[] | null) ?? []).length > 0;
+    const { data: offers } = offerIds.length ? await db.from("offers").select("id, key, grant_type, grant_product_id, circle_access_group_ids").in("id", [...offerIds]) : { data: [] };
+    const opened: { kind: "product" | "offer"; id: string; key: string }[] = (offers ?? [])
+      .filter((o) => o.grant_type !== "product" && groupsOf(o.circle_access_group_ids))
+      .map((o) => ({ kind: "offer", id: o.id as string, key: o.key as string }));
     const ids = [...new Set([...productIds, ...(offers ?? []).flatMap((o) => (o.grant_type === "product" && o.grant_product_id ? [o.grant_product_id as string] : []))])];
-    if (ids.length === 0) return false;
-    const { data: products } = await db.from("products").select("circle_access_group_ids").in("id", ids);
-    return (products ?? []).some((p) => ((p.circle_access_group_ids as number[] | null) ?? []).length > 0);
+    if (ids.length > 0) {
+      const { data: products } = await db.from("products").select("id, slug, circle_access_group_ids").in("id", ids);
+      for (const p of products ?? []) if (groupsOf(p.circle_access_group_ids)) opened.push({ kind: "product", id: p.id as string, key: p.slug as string });
+    }
+    if (opened.length === 0) return none;
+    // One community: its own link. Several: the note, and the library has them all.
+    return { opens: true, link: opened.length === 1 ? communityLinkUrl(await communityPath(opened[0])) : null };
   } catch {
-    return false;
+    return none;
   }
 }
 

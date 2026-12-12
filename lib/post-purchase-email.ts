@@ -201,6 +201,8 @@ export function buildPostPurchaseEmail(args: {
    * separate email from Circle lets them set one for Circle's app.
    */
   community?: boolean;
+  /** The link that signs them in and opens it, when the purchase opens exactly one community. */
+  communityLink?: string | null;
 }): BuiltEmail {
   const s = { ...POST_PURCHASE_DEFAULTS, ...args.settings };
   const name = args.firstName.trim();
@@ -226,7 +228,7 @@ export function buildPostPurchaseEmail(args: {
                 style="margin:0 0 18px;">${args.products.map(row).join("")}</table>`
       : "";
 
-  const communityNote = args.community ? COMMUNITY_NOTE : "";
+  const communityNote = args.community ? (args.communityLink ? `${COMMUNITY_NOTE} Open it here: ${args.communityLink}` : COMMUNITY_NOTE) : "";
   const header = headerRow(s);
   const signature = signatureImage(s);
 

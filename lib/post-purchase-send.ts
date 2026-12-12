@@ -153,7 +153,7 @@ export async function sendPostPurchaseIfDue(orderId: string): Promise<Sent> {
     firstName: firstNameOf(profile?.username as string | null),
     products,
     settings: conf,
-    community: await purchaseOpensCommunity(productIds, offerIds),
+    ...(await communityLines(productIds, offerIds)),
   });
 
   await sendEmail(order.email as string, mail, {
@@ -206,3 +206,10 @@ export async function sweepPostPurchaseEmails(): Promise<{ sent: number; skipped
   }
   return { sent, skipped };
 }
+
+/** The community note for the purchase email, and its link when there is one community. */
+async function communityLines(productIds: string[], offerIds: string[]): Promise<{ community: boolean; communityLink: string | null }> {
+  const { opens, link } = await purchaseOpensCommunity(productIds, offerIds);
+  return { community: opens, communityLink: link };
+}
+

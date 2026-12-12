@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyLink } from "@/components/admin/copy-link";
 import type { CircleChoices } from "@/lib/circle";
 import type { HomeStep } from "@/lib/home-steps-schema";
 import { useActionState, useEffect, useMemo, useState } from "react";
@@ -56,8 +57,11 @@ export function ProductForm({
   priceUsage = {},
   homeSteps = [],
   circle = null,
+  communityLink = null,
 }: {
   product?: Product;
+  /** The address to put in emails, once the product opens a community. */
+  communityLink?: string | null;
   /** Circle's groups and spaces by name. Null: Circle is not configured, so the section is not shown. */
   circle?: CircleChoices | null;
   /** The home page steps (Settings › Home steps), for the step this product sits under. */
@@ -691,6 +695,9 @@ export function ProductForm({
               )}
             </select>
           </Field>
+          {communityLink && (
+            <CopyLink url={communityLink} label="Link for emails" note="Signs the member in if they need it, then opens the community. It works from any inbox, in any browser." />
+          )}
         </Group>
       )}
       <Group label="ActiveCampaign"

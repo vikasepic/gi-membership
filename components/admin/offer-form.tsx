@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyLink } from "@/components/admin/copy-link";
 import type { CircleChoices } from "@/lib/circle";
 import type { HomeStep } from "@/lib/home-steps-schema";
 import { useActionState, useEffect, useMemo, useState } from "react";
@@ -34,8 +35,11 @@ export function OfferForm({
   courses = [],
   courseIds: savedCourseIds = [],
   circle = null,
+  communityLink = null,
 }: {
   offer?: Offer;
+  /** The address to put in emails, once the offer opens a community. */
+  communityLink?: string | null;
   /** Circle's groups and spaces by name. Null: Circle is not connected, so the section is not shown. */
   circle?: CircleChoices | null;
   products: ProductOption[];
@@ -452,6 +456,9 @@ export function OfferForm({
                   )}
                 </select>
               </Field>
+              {communityLink && (
+                <CopyLink url={communityLink} label="Link for emails" note="Signs the member in if they need it, then opens the community. It works from any inbox, in any browser." />
+              )}
             </>
           )}
         </Section>

@@ -11,6 +11,7 @@ import { getProductById, listOfferOptions, priceUsage } from "@/lib/admin";
 import { listCourses, coursesForProduct } from "@/lib/courses";
 import { hasPageSections } from "@/lib/pages";
 import { circleChoices } from "@/lib/circle";
+import { communityLinkUrl, communityPath } from "@/lib/community-link";
 
 export default async function EditProductPage({
   params,
@@ -49,6 +50,11 @@ export default async function EditProductPage({
       <ProductForm
         product={product}
         circle={await circleChoices()}
+        communityLink={
+          product.circleAccessGroupIds.length > 0
+            ? communityLinkUrl(await communityPath({ kind: "product", key: product.slug, id: product.id }))
+            : null
+        }
         priceUsage={usage}
         offers={offers}
         allCourses={allCourses}

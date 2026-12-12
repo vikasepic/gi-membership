@@ -20,3 +20,17 @@ describe("the purchase email and the community", () => {
     expect(m.html).toContain("a separate email from Circle");
   });
 });
+
+describe("the community link in the purchase email", () => {
+  const link = "https://grow.example.test/community/founders-2027";
+  const withLink = buildPostPurchaseEmail({ firstName: "Ada", products: [{ title: "Founders 2027" }], community: true, communityLink: link });
+
+  it("gives the buyer the link that signs them in and opens the community", () => {
+    expect(withLink.text).toContain(`Open it here: ${link}`);
+    expect(withLink.html).toContain(`href="${link}"`);
+  });
+
+  it("is the plain note without a link", () => {
+    expect(mail(true).text).not.toContain("Open it here");
+  });
+});
