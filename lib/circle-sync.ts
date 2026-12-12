@@ -1,6 +1,7 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { messageOf, recordError } from "@/lib/errors";
+import { publicCoverUrl } from "@/lib/media";
 import { addToGroup, circleEnabled, communityUrl, ensureMember, findMember, memberGone, memberGroupIds, planCircleSync, removeFromGroup } from "@/lib/circle";
 
 // Keeping Circle in step with what a member holds here.
@@ -30,7 +31,7 @@ import { addToGroup, circleEnabled, communityUrl, ensureMember, findMember, memb
 /** Statuses that keep access. The same list the library and the apps use. */
 const LIVE = ["active", "trialing", "past_due"];
 
-export type CommunitySource = { kind: "product" | "offer"; id: string; title: string; groups: number[]; landing: string | null };
+export type CommunitySource = { kind: "product" | "offer"; id: string; title: string; groups: number[]; landing: string | null; imageUrl: string | null };
 
 /** What this member holds that opens a community, in the order they came to hold it. */
 async function sourcesFor(userId: string): Promise<CommunitySource[]> {
@@ -41,8 +42,8 @@ async function sourcesFor(userId: string): Promise<CommunitySource[]> {
   // Only rows with no product: see the note at the top.
   const offerIds = [...new Set((rows ?? []).flatMap((r) => (!r.product_id && r.offer_id ? [r.offer_id as string] : [])))];
   const [products, offers] = await Promise.all([
-    productIds.length ? db.from("products").select("id, title, circle_access_group_ids, circle_landing_space").in("id", productIds) : Promise.resolve({ data: [], error: null }),
-    offerIds.length ? db.from("offers").select("id, name, circle_access_group_ids, circle_landing_space").in("id", offerIds) : Promise.resolve({ data: [], error: null }),
+    productIds.length ? db.from("products").select("id, title, cover_path, circle_access_group_ids, circle_landing_space").in("id", productIds) : Promise.resolve({ data: [], error: null }),
+    offerIds.length ? db.from("offers").select("id, name, image_url, circle_access_group_ids, circle_landing_space").in("id", offerIds) : Promise.resolve({ data: [], error: null }),
   ]);
   if (products.error) throw new Error(`products: ${products.error.message}`);
   if (offers.error) throw new Error(`offers: ${offers.error.message}`);
@@ -51,12 +52,12 @@ async function sourcesFor(userId: string): Promise<CommunitySource[]> {
   for (const id of productIds) {
     const p = (products.data ?? []).find((x) => x.id === id);
     const groups = groupsOf(p?.circle_access_group_ids);
-    if (p && groups.length) out.push({ kind: "product", id, title: p.title as string, groups, landing: (p.circle_landing_space as string | null) || null });
+    if (p && groups.length) out.push({ kind: "product", id, title: p.title as string, groups, landing: (p.circle_landing_space as string | null) || null, imageUrl: publicCoverUrl((p.cover_path as string | null) ?? null) });
   }
   for (const id of offerIds) {
     const o = (offers.data ?? []).find((x) => x.id === id);
     const groups = groupsOf(o?.circle_access_group_ids);
-    if (o && groups.length) out.push({ kind: "offer", id, title: o.name as string, groups, landing: (o.circle_landing_space as string | null) || null });
+    if (o && groups.length) out.push({ kind: "offer", id, title: o.name as string, groups, landing: (o.circle_landing_space as string | null) || null, imageUrl: (o.image_url as string | null) || null });
   }
   return out;
 }
@@ -311,9 +312,9 @@ export async function switchCircleAccount(userId: string, email: string): Promis
  * Circle groups. Empty when Circle or the community's address is not set, so
  * a card never leads nowhere.
  */
-export async function communityCardsFor(userId: string): Promise<{ kind: "product" | "offer"; id: string; title: string; href: string }[]> {
+export async function communityCardsFor(userId: string): Promise<{ kind: "product" | "offer"; id: string; title: string; href: string; imageUrl: string | null }[]> {
   if (!circleEnabled() || !communityUrl()) return [];
-  return (await sourcesFor(userId)).map((s) => ({ kind: s.kind, id: s.id, title: s.title, href: `/community?${s.kind === "product" ? "p" : "o"}=${s.id}` }));
+  return (await sourcesFor(userId)).map((s) => ({ kind: s.kind, id: s.id, title: s.title, href: `/community?${s.kind === "product" ? "p" : "o"}=${s.id}`, imageUrl: s.imageUrl }));
 }
 
 /** Whether owning this product leads to a community and nothing else can be opened for it. */

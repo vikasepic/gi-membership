@@ -6,6 +6,7 @@ import { listMoreForMember, listOwnedApps } from "@/lib/library";
 import { ownershipFor } from "@/lib/checkout";
 import { coursesForUser } from "@/lib/courses";
 import { communityCardsFor } from "@/lib/circle-sync";
+import { CommunityBanner } from "@/components/library/community-banner";
 import { getProfile } from "@/lib/profile";
 import { firstNameOf } from "@/lib/post-purchase-email";
 import { publicCoverUrl } from "@/lib/media";
@@ -157,7 +158,9 @@ export default async function LibraryPage({
   const typed = firstNameOf(profile?.fullName ?? null);
   const firstName = typed ? typed.charAt(0).toUpperCase() + typed.slice(1) : "";
   const intro =
-    apps.length === 1 && courses.length === 0
+    communities.length > 0 && apps.length === 0 && courses.length === 0
+      ? "Your program is in the community. Press Open the community and you're signed in."
+      : apps.length === 1 && courses.length === 0
       ? `${apps[0].name} is ready for you. Press Open and you're signed in. There's no separate password.`
       : apps.length > 0
         ? `Your ${courses.length > 0 ? "apps and courses are" : "apps are"} below. Press Open on an app and you're signed in. There's no separate password.`
@@ -207,6 +210,11 @@ export default async function LibraryPage({
         </p>
       )}
 
+      {/* The programs that live in Circle, first: for them the library is only the door. */}
+      {communities.map((c) => (
+        <CommunityBanner key={`${c.kind}-${c.id}`} card={c} />
+      ))}
+
       {apps.length > 0 && (
         <section className="flex flex-col gap-[18px]">
           <div className={heading}>
@@ -222,32 +230,6 @@ export default async function LibraryPage({
               ))}
             </div>
           )}
-        </section>
-      )}
-
-      {communities.length > 0 && (
-        <section className="flex flex-col gap-[18px]">
-          <div className={heading}>
-            <h2 className={h2}>{communities.length === 1 ? "Your community" : "Your communities"}</h2>
-            <span className="text-[13px] text-muted">Press Open and you&rsquo;re signed in</span>
-          </div>
-          <div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
-            {communities.map((c) => (
-              // A plain link, never <Link>: prefetching this address would ask
-              // Circle for a sign-in ticket nobody pressed for.
-              <a
-                key={`${c.kind}-${c.id}`}
-                href={c.href}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-surface px-5 py-4 transition-colors hover:border-primary/50"
-              >
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium text-fg">{c.title}</span>
-                  <span className="text-sm text-muted">Classes, calls and the group, in the community</span>
-                </span>
-                <span className="shrink-0 text-sm font-medium text-primary">Open &rarr;</span>
-              </a>
-            ))}
-          </div>
         </section>
       )}
 

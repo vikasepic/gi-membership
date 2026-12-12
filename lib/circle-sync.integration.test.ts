@@ -498,9 +498,17 @@ describe.skipIf(!canRun)("Circle access (integration)", () => {
       await own({ offer: offerC });
       await syncCircleAccess(userId);
       expect(await communityCardsFor(userId)).toEqual([
-        { kind: "product", id: productA, title: "zz circle product A", href: `/community?p=${productA}` },
-        { kind: "offer", id: offerC, title: "zz circle offer C", href: `/community?o=${offerC}` },
+        { kind: "product", id: productA, title: "zz circle product A", href: `/community?p=${productA}`, imageUrl: null },
+        { kind: "offer", id: offerC, title: "zz circle offer C", href: `/community?o=${offerC}`, imageUrl: null },
       ]);
+      // The program's picture: the offer's own image, or the product's cover.
+      await db().from("offers").update({ image_url: "https://cdn.example.test/c.webp" }).eq("id", offerC);
+      await db().from("products").update({ cover_path: "zz/a.webp" }).eq("id", productA);
+      const withPictures = await communityCardsFor(userId);
+      expect(withPictures.find((c) => c.id === offerC)?.imageUrl).toBe("https://cdn.example.test/c.webp");
+      expect(withPictures.find((c) => c.id === productA)?.imageUrl).toMatch(/zz\/a\.webp$/);
+      await db().from("offers").update({ image_url: null }).eq("id", offerC);
+      await db().from("products").update({ cover_path: null }).eq("id", productA);
       expect(await communityTarget(userId, { productId: productA })).toEqual({ memberId: memberId(), landing: null });
       expect(await communityTarget(userId, { offerId: offerC })).toEqual({ memberId: memberId(), landing: "zz-offer-space" });
       // An id they do not hold picks nothing: the first thing they do hold decides.
