@@ -55,6 +55,17 @@ export type OfferPrice = {
   archived: boolean;
 };
 
+/**
+ * The old price to strike, and the saving, for a price with a compare-at that
+ * is above what is charged today (the first payment, on a plan that has one).
+ * Null otherwise: a "was" price that is not higher is not a saving.
+ */
+export function compareFor(p: Pick<OfferPrice, "compareAtCents" | "priceCents" | "firstPaymentCents">): { wasCents: number; saveCents: number } | null {
+  const now = p.firstPaymentCents ?? p.priceCents;
+  if (p.compareAtCents == null || p.compareAtCents <= now) return null;
+  return { wasCents: p.compareAtCents, saveCents: p.compareAtCents - now };
+}
+
 export const INTERVALS = ["day", "week", "month", "year"] as const;
 
 /**

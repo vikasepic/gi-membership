@@ -40,7 +40,7 @@ export type OfferSummary = {
 
 import { money } from "@/lib/money";
 import { suggestEmail } from "@/lib/email-hint";
-import { priceLabel, priceTerms, chargeNowCents, type OfferPrice } from "@/lib/offer-prices";
+import { priceLabel, priceTerms, chargeNowCents, compareFor, type OfferPrice } from "@/lib/offer-prices";
 import { MIN_CHARGE_CENTS_CLIENT, type BumpSummary } from "@/components/checkout/checkout-types";
 import { previewOfferCouponAction } from "@/app/(store)/checkout/offer/actions";
 import { CheckoutSlots, couponEffects, type CheckoutSlotValue } from "@/components/checkout/slots";
@@ -596,6 +596,14 @@ function Inner({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-display font-semibold tabular-nums">
                   {priceLabel(p, offer.currency)}
+                  {compareFor(p) && (
+                    <>
+                      <s className="ml-2 text-[0.8rem] font-medium text-muted">{money(compareFor(p)!.wasCents, offer.currency)}</s>
+                      <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-[#a64a28]">
+                        Save {money(compareFor(p)!.saveCents, offer.currency)}
+                      </span>
+                    </>
+                  )}
                   {p.label.trim() && (
                     <span className="ml-2 text-[0.72rem] font-medium text-muted">{p.label.trim()}</span>
                   )}
