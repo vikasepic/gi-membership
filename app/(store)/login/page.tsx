@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ownPath } from "@/lib/auth-next";
 import { logout } from "@/app/(store)/account/actions";
 import { LoginForm } from "./login-form";
+import { communityLoginHeading } from "@/lib/community-link";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     },
     sp,
   ] = await Promise.all([supabase.auth.getUser(), searchParams]);
-  if (!user) return <LoginForm />;
+  // Arriving from a community link: say which community the sign-in opens.
+  if (!user) return <LoginForm heading={await communityLoginHeading(typeof sp.next === "string" ? sp.next : null)} />;
 
   const next = ownPath(typeof sp.next === "string" ? sp.next : null) ?? "/library";
   return (

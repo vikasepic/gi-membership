@@ -1,6 +1,6 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
-import { getOfferByKey, getProductBySlug, getStoreId } from "@/lib/store";
+import { getOffer, getOfferByKey, getProductById, getProductBySlug, getStoreId } from "@/lib/store";
 import { siteUrl } from "@/lib/env";
 
 // The readable community link: /community/{offer key or product slug}, for
@@ -45,3 +45,36 @@ export async function communityPath(ref: Pick<CommunityRef, "kind" | "key" | "id
 export function communityLinkUrl(path: string): string {
   return `${siteUrl()}${path}`;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The login page's heading when the sign-in returns to a community link:
+ * "Sign in to open the {name} community". Null for any other address, and
+ * for a community link that names nothing that opens one.
+ */
+export async function communityLoginHeading(next: string | null): Promise<string | null> {
+  if (!next?.startsWith("/community")) return null;
+  let url: URL;
+  try {
+    url = new URL(next, "https://x.invalid");
+  } catch {
+    return null;
+  }
+  let name: string | null = null;
+  const key = /^\/community\/([^/]+)$/.exec(url.pathname)?.[1];
+  if (key) name = (await resolveCommunityKey(key))?.name ?? null;
+  else if (url.pathname === "/community") {
+    const o = url.searchParams.get("o");
+    const p = url.searchParams.get("p");
+    if (o && UUID.test(o)) {
+      const offer = await getOffer(o);
+      name = offer && offer.grantType !== "product" && hasGroups(offer.circleAccessGroupIds) ? offer.name : null;
+    } else if (p && UUID.test(p)) {
+      const product = await getProductById(p);
+      name = product && hasGroups(product.circleAccessGroupIds) ? product.title : null;
+    }
+  }
+  return name ? `Sign in to open the ${name} community` : null;
+}
+

@@ -16,7 +16,8 @@ const CALLBACK_ERRORS: Record<string, string> = {
 };
 
 /** The login form itself. Shown by page.tsx to someone who is signed out. */
-export function LoginForm() {
+/** `heading`: said in place of "Welcome back", when the page knows where the sign-in leads. */
+export function LoginForm({ heading = null }: { heading?: string | null } = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const callbackError = params.get("error");
@@ -120,7 +121,7 @@ export function LoginForm() {
     <Shell>
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
-          <h1 className="text-3xl leading-tight">Welcome back</h1>
+          <h1 className="text-3xl leading-tight">{heading ?? "Welcome back"}</h1>
           <p className="text-muted">
             Your courses and apps are waiting. We&rsquo;ll email you a link — no password needed.
           </p>

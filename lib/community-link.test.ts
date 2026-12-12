@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getStoreId } from "@/lib/store";
-import { communityPath, resolveCommunityKey } from "@/lib/community-link";
+import { communityLoginHeading, communityPath, resolveCommunityKey } from "@/lib/community-link";
 
 /**
  * The readable community link: /community/{offer key or product slug}.
@@ -54,6 +54,13 @@ describe.skipIf(!canRun)("resolving a community key (integration)", () => {
 
   it("does not resolve an offer that gives a product", async () => {
     expect(await resolveCommunityKey(`zz-cl-gives-product-${stamp}`)).toBeNull();
+  });
+
+  it("gives the login page a heading for a community link, by key or by id, and nothing else", async () => {
+    expect(await communityLoginHeading(`/community/${offerKey}`)).toBe(`Sign in to open the zz cl offer ${offerKey} community`);
+    expect(await communityLoginHeading(`/community?o=${offerId}`)).toBe(`Sign in to open the zz cl offer ${offerKey} community`);
+    expect(await communityLoginHeading(`/community?p=${productId}`)).toBe(`Sign in to open the zz cl ${productSlug} community`);
+    for (const other of [null, "/library", `/community/zz-cl-nothing-${stamp}`, "/community?o=not-a-uuid", "/communityx", `/community?o=${productOfferId}`]) expect(await communityLoginHeading(other)).toBeNull();
   });
 
   it("does not resolve an unknown key", async () => {

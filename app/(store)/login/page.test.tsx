@@ -15,7 +15,9 @@ const who = vi.hoisted(() => ({ user: null as null | { id: string; email: string
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: who.user } }) } }),
 }));
-vi.mock("@/app/(store)/login/login-form", () => ({ LoginForm: () => <form data-login-form="">the form</form> }));
+vi.mock("@/app/(store)/login/login-form", () => ({ LoginForm: ({ heading }: { heading?: string | null }) => <form data-login-form="">{heading ?? "Welcome back"}</form> }));
+const names = vi.hoisted(() => ({ heading: vi.fn(async (next: string | null) => (next === "/community/founders-2027" ? "Sign in to open the Founders 2027 community" : null)) }));
+vi.mock("@/lib/community-link", () => ({ communityLoginHeading: names.heading }));
 vi.mock("@/app/(store)/account/actions", () => ({ logout: async () => {} }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
@@ -50,5 +52,19 @@ describe("the login page", () => {
     const html = await draw({ next: "//evil.example" });
     expect(html).toContain('href="/library"');
     expect(html).not.toContain("evil.example");
+  });
+});
+
+describe("arriving from a community link", () => {
+  it("names the community the sign-in will open", async () => {
+    const html = await draw({ next: "/community/founders-2027" });
+    expect(html).toContain("Sign in to open the Founders 2027 community");
+    expect(names.heading).toHaveBeenCalledWith("/community/founders-2027");
+  });
+
+  it("is the ordinary login for a link it cannot resolve, and for no link", async () => {
+    expect(await draw({ next: "/community/nope" })).toContain("Welcome back");
+    expect(await draw()).toContain("Welcome back");
+    expect(await draw({ next: "/community/nope" })).not.toContain("undefined");
   });
 });
