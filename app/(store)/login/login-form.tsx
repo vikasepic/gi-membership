@@ -123,7 +123,9 @@ export function LoginForm({ heading = null }: { heading?: string | null } = {}) 
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl leading-tight">{heading ?? "Welcome back"}</h1>
           <p className="text-muted">
-            Your courses and apps are waiting. We&rsquo;ll email you a link — no password needed.
+            {heading
+              ? "We\u2019ll email you a link, with no password needed. It opens the community as soon as you are in."
+              : "Your courses and apps are waiting. We\u2019ll email you a link \u2014 no password needed."}
           </p>
         </div>
 

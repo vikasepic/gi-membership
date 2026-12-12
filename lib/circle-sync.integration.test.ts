@@ -511,8 +511,12 @@ describe.skipIf(!canRun)("Circle access (integration)", () => {
       await db().from("products").update({ cover_path: null }).eq("id", productA);
       expect(await communityTarget(userId, { productId: productA })).toEqual({ memberId: memberId(), landing: null });
       expect(await communityTarget(userId, { offerId: offerC })).toEqual({ memberId: memberId(), landing: "zz-offer-space" });
-      // An id they do not hold picks nothing: the first thing they do hold decides.
-      expect(await communityTarget(userId, { productId: crypto.randomUUID() })).toEqual({ memberId: memberId(), landing: null });
+      // An id they do not hold opens nothing: a forwarded link for another program sends them to the library,
+      // never into the space of something else they hold.
+      expect(await communityTarget(userId, { productId: crypto.randomUUID() })).toBeNull();
+      expect(await communityTarget(userId, { offerId: crypto.randomUUID() })).toBeNull();
+      // No pick at all (the bare /community): the first thing they hold.
+      expect(await communityTarget(userId, {})).toEqual({ memberId: memberId(), landing: null });
     });
 
     it("is closed once nothing they hold names a group", async () => {

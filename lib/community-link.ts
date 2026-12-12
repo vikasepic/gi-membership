@@ -22,12 +22,19 @@ const hasGroups = (v: unknown) => Array.isArray(v) && v.length > 0;
  */
 export async function resolveCommunityKey(key: string): Promise<CommunityRef | null> {
   if (!KEY.test(key)) return null;
-  const offer = await getOfferByKey(key);
-  if (offer) {
-    return offer.grantType !== "product" && hasGroups(offer.circleAccessGroupIds) ? { kind: "offer", id: offer.id, name: offer.name, key } : null;
+  // A store that cannot be read resolves nothing: the link goes to the
+  // library and the login page shows its ordinary heading, never an error.
+  try {
+    const offer = await getOfferByKey(key);
+    if (offer) {
+      return offer.grantType !== "product" && hasGroups(offer.circleAccessGroupIds) ? { kind: "offer", id: offer.id, name: offer.name, key } : null;
+    }
+    const product = await getProductBySlug(key);
+    return product && hasGroups(product.circleAccessGroupIds) ? { kind: "product", id: product.id, name: product.title, key } : null;
+  } catch (e) {
+    console.error("[community-link] could not resolve a community key:", e instanceof Error ? e.message : e);
+    return null;
   }
-  const product = await getProductBySlug(key);
-  return product && hasGroups(product.circleAccessGroupIds) ? { kind: "product", id: product.id, name: product.title, key } : null;
 }
 
 /**
@@ -67,12 +74,16 @@ export async function communityLoginHeading(next: string | null): Promise<string
   else if (url.pathname === "/community") {
     const o = url.searchParams.get("o");
     const p = url.searchParams.get("p");
-    if (o && UUID.test(o)) {
-      const offer = await getOffer(o);
-      name = offer && offer.grantType !== "product" && hasGroups(offer.circleAccessGroupIds) ? offer.name : null;
-    } else if (p && UUID.test(p)) {
-      const product = await getProductById(p);
-      name = product && hasGroups(product.circleAccessGroupIds) ? product.title : null;
+    try {
+      if (o && UUID.test(o)) {
+        const offer = await getOffer(o);
+        name = offer && offer.grantType !== "product" && hasGroups(offer.circleAccessGroupIds) ? offer.name : null;
+      } else if (p && UUID.test(p)) {
+        const product = await getProductById(p);
+        name = product && hasGroups(product.circleAccessGroupIds) ? product.title : null;
+      }
+    } catch {
+      name = null;
     }
   }
   return name ? `Sign in to open the ${name} community` : null;

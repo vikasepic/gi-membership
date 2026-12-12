@@ -367,7 +367,13 @@ export async function communityTarget(userId: string, pick: { productId?: string
   if (sources.length === 0) return null;
   const { data: member } = await createServiceClient().from("circle_members").select("community_member_id").eq("user_id", userId).maybeSingle();
   if (!member) return null;
-  const chosen =
-    sources.find((s) => (s.kind === "product" && s.id === pick.productId) || (s.kind === "offer" && s.id === pick.offerId)) ?? sources[0];
+  // A pick that names nothing they hold opens nothing: a forwarded link for
+  // another program goes to the library, never into the space of something
+  // else they do hold. No pick (the bare /community): the first thing held.
+  const picked = Boolean(pick.productId || pick.offerId);
+  const chosen = picked
+    ? sources.find((s) => (s.kind === "product" && s.id === pick.productId) || (s.kind === "offer" && s.id === pick.offerId))
+    : sources[0];
+  if (!chosen) return null;
   return { memberId: Number(member.community_member_id), landing: chosen.landing };
 }

@@ -76,3 +76,22 @@ describe("a key that is not a key", () => {
     spy.mockRestore();
   });
 });
+
+describe("when the store cannot be read", () => {
+  it("resolves nothing and gives the login page no heading, instead of failing the page", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/store", () => ({
+      getOfferByKey: async () => { throw new Error("getOfferByKey: connection refused"); },
+      getProductBySlug: async () => { throw new Error("down"); },
+      getOffer: async () => { throw new Error("down"); },
+      getProductById: async () => { throw new Error("down"); },
+      getStoreId: async () => "s",
+    }));
+    const m = await import("@/lib/community-link");
+    await expect(m.resolveCommunityKey("founders-2027")).resolves.toBeNull();
+    await expect(m.communityLoginHeading("/community/founders-2027")).resolves.toBeNull();
+    await expect(m.communityLoginHeading("/community?o=00cbf8c6-b718-4053-9f2d-beb9d2953b2e")).resolves.toBeNull();
+    vi.doUnmock("@/lib/store");
+    vi.resetModules();
+  });
+});
