@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode, type RefO
 import { PaymentElement } from "@stripe/react-stripe-js";
 import type { StripePaymentElementOptions } from "@stripe/stripe-js";
 import { money } from "@/lib/money";
-import { priceLabel, priceTerms, savingAgainst, type OfferPrice } from "@/lib/offer-prices";
+import { compareFor, priceLabel, priceTerms, savingAgainst, type OfferPrice } from "@/lib/offer-prices";
 import { isPlan } from "@/lib/payment-plans";
 import { OrderBump } from "@/components/checkout/order-bump";
 import type { CheckoutDesign } from "@/lib/checkout-design";
@@ -388,6 +388,7 @@ export function PriceChoiceSlot(p: {
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-display font-semibold tabular-nums">
                 {priceLabel(price, c.product.currency)}
+                <WasPrice price={price} currency={c.product.currency} />
                 {price.label.trim() && (
                   <span className="ml-2 text-[0.72rem] font-medium text-muted">{price.label.trim()}</span>
                 )}
@@ -402,6 +403,21 @@ export function PriceChoiceSlot(p: {
         );
       })}
     </fieldset>
+  );
+}
+
+/**
+ * The old price, struck, and what this way to pay saves against it: only
+ * where a compare-at is set and is above what is charged today (compareFor).
+ */
+function WasPrice({ price, currency }: { price: OfferPrice; currency: string }) {
+  const was = compareFor(price);
+  if (!was) return null;
+  return (
+    <>
+      <s className="ml-2 text-[0.85rem] font-medium text-muted">{money(was.wasCents, currency)}</s>
+      <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">Save {money(was.saveCents, currency)}</span>
+    </>
   );
 }
 
@@ -452,6 +468,7 @@ function PriceCards({ title }: { title?: string }) {
                 >
                   {priceLabel(price, c.product.currency)}
                 </span>
+                <WasPrice price={price} currency={c.product.currency} />
                 {price.label.trim() && (
                   <span className="text-muted" style={{ fontSize: "0.78rem" }}>
                     {price.label.trim()}

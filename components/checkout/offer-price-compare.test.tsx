@@ -43,6 +43,26 @@ afterEach(() => {
   if (r) act(() => r.unmount());
 });
 
+const founders = { id: "o", key: "founders-2027", headline: "Founders 2027", description: null, chargeNowCents: 300000, trialDays: null, recurring: null, acceptLabel: "Join", currency: "usd" };
+
+describe("the live checkout's ways to pay (the v2 layout production uses)", () => {
+  it("strike the old price and say the saving on Pay in full only", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const r = createRoot(host);
+    root = r;
+    act(() => {
+      r.render(<OfferCheckoutForm offer={founders} signedInEmail="buyer@example.com" publishableKey="pk_test_x" prices={[payInFull, plan]} chosen={0} skin="v2" />);
+    });
+    const cards = [...host.querySelectorAll("label")].filter((l) => l.querySelector('input[name="way-to-buy"]'));
+    expect(cards).toHaveLength(2);
+    expect(cards[0].querySelector("s")?.textContent).toBe("$4,500");
+    expect(cards[0].textContent).toContain("Save $1,500");
+    expect(cards[1].querySelector("s")).toBeNull();
+    expect(cards[1].textContent).not.toContain("Save $");
+  });
+});
+
 describe("the checkout's ways to pay", () => {
   it("strike the old price and say the saving on Pay in full only", () => {
     const host = document.createElement("div");
