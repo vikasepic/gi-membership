@@ -39,6 +39,46 @@ describe("vimeoId", () => {
   });
 });
 
+// Vimeo refuses an unlisted video (403) unless its private code goes with the number.
+describe("an unlisted Vimeo video keeps its private code", () => {
+  it.each([
+    "https://vimeo.com/76979871/e6efc3a59d",
+    "https://vimeo.com/76979871/e6efc3a59d?fl=tl&fe=ec&share=copy",
+    "https://vimeo.com/manage/videos/76979871/e6efc3a59d",
+    "https://player.vimeo.com/video/76979871?h=e6efc3a59d&title=0",
+  ])("reads %s", (url) => {
+    expect(vimeoId(url)).toBe("76979871");
+    expect(videoSourceOf(url)).toBe("vimeo");
+    expect(new URL(src(videoEmbed("vimeo", url))).searchParams.get("h")).toBe("e6efc3a59d");
+  });
+
+  it("a code made only of digits is still the code, not the video", () => {
+    const url = "https://vimeo.com/76979871/1234567890";
+    expect(vimeoId(url)).toBe("76979871");
+    expect(new URL(src(videoEmbed("vimeo", url))).searchParams.get("h")).toBe("1234567890");
+  });
+
+  it("a public video gets no code, and a bad one is dropped", () => {
+    for (const url of ["https://vimeo.com/76979871", "https://vimeo.com/76979871?h=no%26autoplay%3D1"]) {
+      expect(src(videoEmbed("vimeo", url))).not.toContain("h=");
+    }
+  });
+
+  it("an embed link that hides Vimeo's own title keeps it hidden, and passes nothing else on", () => {
+    const q = new URL(
+      src(videoEmbed("vimeo", "https://player.vimeo.com/video/76979871?h=e6efc3a59d&title=0&byline=0&portrait=0&autoplay=1&dnt=0")),
+    ).searchParams;
+    expect(Object.fromEntries(q)).toEqual({ dnt: "1", h: "e6efc3a59d", title: "0", byline: "0", portrait: "0" });
+    // Not asked for, not changed.
+    expect(src(videoEmbed("vimeo", "https://vimeo.com/76979871"))).toBe("https://player.vimeo.com/video/76979871?dnt=1");
+  });
+
+  it("does not take a live event or a word after the number for an unlisted video", () => {
+    expect(vimeoId("https://vimeo.com/event/76979871/e6efc3a59d")).toBeNull();
+    expect(vimeoId("https://vimeo.com/76979871/settings")).toBeNull();
+  });
+});
+
 describe("videoEmbed — we choose the origin, never the URL", () => {
   it("frames YouTube on the no-cookie host", () => {
     const e = videoEmbed("youtube", "https://youtu.be/aqz-KE-bpKQ");

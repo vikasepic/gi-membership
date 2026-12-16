@@ -14,6 +14,7 @@ export type VideoEmbed =
 
 const YOUTUBE_ID = /^[a-zA-Z0-9_-]{11}$/;
 const VIMEO_ID = /^\d{6,12}$/;
+const VIMEO_CODE = /^[0-9a-f]{8,20}$/;
 
 /**
  * Hosts, checked as hosts.
@@ -58,15 +59,29 @@ export function youtubeId(url: string): string | null {
 }
 
 export function vimeoId(url: string): string | null {
+  return vimeoRef(url)?.id ?? null;
+}
+
+/**
+ * The id, and the private code an unlisted video carries: `/ID/CODE` in a
+ * share link, `?h=CODE` in an embed link. Without the code Vimeo answers 403.
+ */
+function vimeoRef(url: string): { id: string; code: string | null } | null {
   const u = parsed(url);
   if (u) {
     if (!VIMEO_HOSTS.has(u.hostname.toLowerCase())) return null;
     const segments = u.pathname.split("/").filter(Boolean);
-    const last = segments[segments.length - 1];
-    return last && VIMEO_ID.test(last) ? last : null;
+    const [before, prev, last] = [segments.at(-3), segments.at(-2), segments.at(-1)];
+    // Only `/ID/CODE`, `/video/ID/CODE` and `/manage/videos/ID/CODE`: a live
+    // event has the same shape and is not a video.
+    if (prev && last && VIMEO_ID.test(prev) && VIMEO_CODE.test(last) && (!before || /^videos?$/.test(before))) {
+      return { id: prev, code: last };
+    }
+    const h = u.searchParams.get("h") ?? "";
+    return last && VIMEO_ID.test(last) ? { id: last, code: VIMEO_CODE.test(h) ? h : null } : null;
   }
   const bare = url.trim();
-  return VIMEO_ID.test(bare) ? bare : null;
+  return VIMEO_ID.test(bare) ? { id: bare, code: null } : null;
 }
 
 export type EmbedOptions = {
@@ -133,9 +148,13 @@ export function videoEmbed(source: VideoSource, url: string, o: EmbedOptions = {
   }
 
   if (source === "vimeo") {
-    const id = vimeoId(raw);
-    if (!id) return null;
+    const ref = vimeoRef(raw);
+    if (!ref) return null;
     const q = new URLSearchParams({ dnt: "1" });
+    if (ref.code) q.set("h", ref.code);
+    // Vimeo prints the video's title and account over the picture. Its embed
+    // links turn that off with these three, and "0" is all we take from them.
+    for (const k of ["title", "byline", "portrait"]) if (parsed(raw)?.searchParams.get(k) === "0") q.set(k, "0");
     if (o.autoplay) q.set("autoplay", "1");
     if (o.mute || o.autoplay) q.set("muted", "1");
     if (o.loop) q.set("loop", "1");
@@ -144,7 +163,7 @@ export function videoEmbed(source: VideoSource, url: string, o: EmbedOptions = {
     const from = startAt(o.startSeconds);
     return {
       kind: "iframe",
-      src: `https://player.vimeo.com/video/${id}?${q}${from ? `#t=${from}s` : ""}`,
+      src: `https://player.vimeo.com/video/${ref.id}?${q}${from ? `#t=${from}s` : ""}`,
       provider: "Vimeo",
     };
   }
