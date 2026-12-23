@@ -30,6 +30,28 @@ import type { Offer } from "@/lib/types";
  */
 
 /**
+ * Whether a remembered Stripe product can still be sold on.
+ *
+ * Deleted or archived in Stripe, it refuses every new subscription, after the
+ * card is saved and without a declined charge to notice (Founders 2027, 21 to
+ * 23 Dec 2026). Archived is put back: what is on sale is decided here, not in
+ * Stripe. Only Stripe saying the product is gone counts as gone; any other
+ * failure keeps the id we have.
+ */
+async function stillSellable(id: string): Promise<boolean> {
+  try {
+    const product = await stripe().products.retrieve(id);
+    if (!product.active) await stripe().products.update(id, { active: true });
+    return true;
+  } catch (e) {
+    return (e as { code?: string }).code !== "resource_missing";
+  }
+}
+
+/** A replacement needs its own key: the first one still answers with the deleted product. */
+const replacing = (gone: string | null | undefined) => (gone ? `_after_${gone}` : "");
+
+/**
  * The Stripe Product a product is known by.
  *
  * One per product, not one per price: every way to buy a thing is the same
@@ -47,10 +69,10 @@ export async function ensureStripeProductForProduct(product: {
 }): Promise<string> {
   const mode = stripeMode();
   const existing = mode === "live" ? product.stripeProductIdLive : product.stripeProductIdTest;
-  if (existing) return existing;
+  if (existing && (await stillSellable(existing))) return existing;
   const created = await stripe().products.create(
     { name: product.title, metadata: { productId: product.id } },
-    { idempotencyKey: `prod_product_${product.id}_${mode}` },
+    { idempotencyKey: `prod_product_${product.id}_${mode}${replacing(existing)}` },
   );
   const db = createServiceClient();
   const col = mode === "live" ? "stripe_product_id_live" : "stripe_product_id_test";
@@ -62,10 +84,10 @@ export async function ensureStripeProductForProduct(product: {
 export async function ensureStripeProduct(offer: Offer): Promise<string> {
   const mode = stripeMode();
   const existing = mode === "live" ? offer.stripeProductIdLive : offer.stripeProductIdTest;
-  if (existing) return existing;
+  if (existing && (await stillSellable(existing))) return existing;
   const product = await stripe().products.create(
     { name: offer.name, metadata: { offerId: offer.id } },
-    { idempotencyKey: `prod_offer_${offer.id}_${mode}` },
+    { idempotencyKey: `prod_offer_${offer.id}_${mode}${replacing(existing)}` },
   );
   const db = createServiceClient();
   const col = mode === "live" ? "stripe_product_id_live" : "stripe_product_id_test";

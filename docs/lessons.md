@@ -1500,3 +1500,14 @@ a row that holds the record is about to be deleted, undo the access first.
 Never read access off a column that is "whichever wrote last"
 (`ownership.offer_id` on a product row). `lib/circle-sync.ts`,
 `lib/circle-sync.integration.test.ts`, migration 0103.
+
+## A Stripe product can be deleted under us (23 Dec 2026)
+
+Somebody deleted the Founders 2027 product in Stripe on 21 Dec, and every
+payment plan failed for two days. The card was saved, then "No such product";
+nothing was charged, so Stripe listed no declined payment. The traces were a
+`failed` order and an `offer_checkout` row in `error_events`. An archived
+product is refused the same way. Rule: a remembered Stripe id is checked
+before it is sold on (`lib/stripe-catalog.ts`). A replacement is created under
+a new idempotency key: the first key still answers with the deleted product.
+When sales stop, read failed orders and `error_events` before Stripe.
