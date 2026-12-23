@@ -1,6 +1,7 @@
 import { redirect, notFound } from "next/navigation";
 import { viewer } from "@/lib/view-as";
 import { getOffer } from "@/lib/store";
+import { hasPageSections } from "@/lib/pages";
 import { offerAsSoldTo } from "@/lib/trial-history";
 import { ownershipFor } from "@/lib/checkout";
 import { isOfferEligible, immediateChargeCents, shouldShowOffer, offerAtPrice } from "@/lib/offers";
@@ -111,6 +112,8 @@ export default async function OfferCheckoutPage({
   // about this page. See lib/checkout-design.
   const design = settings.checkoutDesign;
   const legal = legalFrom(settings);
+  // Where Back goes for somebody with no page behind them: what sells this.
+  const backHref = (await hasPageSections("offer", offer.id)) ? `/o/${offer.key}` : "/library";
 
   // The selling half is narrower than the paying half.
   //
@@ -182,7 +185,7 @@ export default async function OfferCheckoutPage({
         <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-2">
         <CheckoutStage
           design={design}
-          backHref="/library"
+          backHref={backHref}
           backLabel="Back"
           // The terms as a label, never a claim — and the trial a code
           // actually grants rather than the price's. See checkout/trial.
@@ -231,7 +234,7 @@ export default async function OfferCheckoutPage({
         title={offer.name}
         tagline={offer.description}
         coverUrl={coverUrl}
-        backHref="/library"
+        backHref={backHref}
         hasTrial={Boolean(offer.trialDays)}
         refundWindowDays={legal.refundWindowDays}
         replyTime={settings.replyTime}

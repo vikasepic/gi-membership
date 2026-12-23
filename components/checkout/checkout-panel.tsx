@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackLink } from "@/components/checkout/back-link";
 import { LEGAL_DEFAULTS } from "@/lib/legal-defaults";
 
 /**
@@ -73,9 +73,9 @@ export function CheckoutPanel({
           so the two halves read as one page rather than two columns that happen
           to be adjacent. */}
       <div className="mx-auto flex w-full max-w-[30rem] items-center justify-between gap-4 lg:ml-auto lg:mr-0 lg:pr-4">
-        <Link href={backHref} className="kicker text-muted transition-colors hover:text-fg">
+        <BackLink href={backHref} className="kicker text-muted transition-colors hover:text-fg">
           &larr; Back
-        </Link>
+        </BackLink>
         {/* Where they are, spelled out. Anyone who was taught to check the
             address bar can check without leaving the page to do it. */}
         <span className="flex items-center gap-1.5 text-xs text-muted">

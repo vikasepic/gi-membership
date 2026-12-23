@@ -1,5 +1,5 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { BackLink } from "@/components/checkout/back-link";
 import { StageBody } from "@/components/checkout/v2/stage-body";
 import { CHECKOUT_DESIGN_DEFAULTS, type CheckoutDesign } from "@/lib/checkout-design";
 
@@ -178,13 +178,13 @@ export function CheckoutStage({
       style={{ background: d.panelBackground || "#1d2b3a" }}>
       <div className="ml-auto flex w-full max-w-[30rem] items-center justify-between gap-4">
         {d.showBackLink ? (
-        <Link
+        <BackLink
           href={backHref}
           className="font-semibold uppercase tracking-[0.12em] text-[#f3ede6]/85 transition-opacity hover:opacity-100"
           style={{ fontSize: "0.72rem" }}
         >
           &larr; {backLabel}
-        </Link>
+        </BackLink>
         ) : (
           <span />
         )}
